@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#fcfaf5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="古文対話帖" />
+  <title>古文対話帖｜共テ重要度別 三三〇語</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <button id="headerBackBtn" type="button" class="header-brand">
+        <span id="headerIcon" class="seal seal-sm">古</span>
+        <div class="brand-text">
+          <div id="headerTitle" class="brand-title font-mincho">古文対話帖</div>
+          <div id="headerSub" class="brand-sub">共テ重要度別・敬語独立 全三三〇語</div>
+        </div>
+      </button>
+      <div class="header-stats tabular">
+        <span id="headerGreenBadge" class="stat-green">済 0%</span>
+        <span class="stat-sep">|</span>
+        <span id="headerRedBadge" class="stat-red">要復習 0</span>
+      </div>
+    </header>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- HOME VIEW -->
+    <section id="homeView" class="view">
+      <div class="section-block">
+        <div class="ledger-row">
+          <span style="color:var(--ink-sub);">収録 <strong id="totalWordsCount" class="font-mincho" style="font-size:14px;color:var(--ink);">330</strong> 語</span>
+          <div class="ledger-counts tabular">
+            <span style="color:var(--enji);">要復習 <strong id="countRed">0</strong></span>
+            <span style="color:var(--ink-muted);">未定着 <strong id="countYellow">330</strong></span>
+            <span style="color:var(--matsu);">済 <strong id="countGreen">0</strong></span>
+          </div>
+        </div>
+        <div class="bar-track"><div id="homeMasteryBar" class="bar-fill" style="width:0%;"></div></div>
+        <div class="btn-grid-2">
+          <button id="startRandomBtn" type="button" class="btn-primary">十場面を通しで解く</button>
+          <button id="startRedBtn" type="button" class="btn-outline-red">要復習のみ解き直す</button>
+        </div>
+      </div>
+
+      <!-- Common Test Importance Tiers (General Words: A / B / C) -->
+      <div class="section-block">
+        <div class="section-head">
+          <h2 class="section-title font-mincho">共通テスト重要度から解く（一般語）</h2>
+          <span class="section-note">敬語を除く278語・タップで10場面開始</span>
+        </div>
+        <div id="tierGrid" class="tier-grid"></div>
+      </div>
+
+      <!-- Keigo Dedicated Section -->
+      <div class="section-block">
+        <div class="section-head">
+          <h2 class="section-title font-mincho">敬語だけで解く</h2>
+          <span class="section-note">全52語・尊敬26語／謙譲26語</span>
+        </div>
+        <div id="keigoGrid" class="tier-grid"></div>
+      </div>
+
+      <!-- Work List -->
+      <div class="work-list-wrap">
+        <div class="section-head">
+          <h2 class="section-title font-mincho">作品から入る</h2>
+          <span class="section-note">各話五場面・重要度絞込可</span>
+        </div>
+        <div id="characterList" class="work-list"></div>
+      </div>
+
+      <footer class="app-footer">
+        <span>学習記録は端末に保存されます</span>
+        <div class="footer-links">
+          <label class="link-action">
+            単語JSONを追加
+            <input id="addWordsInput" type="file" accept="application/json" class="hidden" />
+          </label>
+          <span class="link-sep">/</span>
+          <button id="exportBtn" type="button" class="link-action">記録を書き出す</button>
+          <span class="link-sep">/</span>
+          <label class="link-action">
+            読み込む
+            <input id="importInput" type="file" accept="application/json" class="hidden" />
+          </label>
+          <span class="link-sep">/</span>
+          <button id="resetModalOpenBtn" type="button" class="link-action link-danger">初期化</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- EPISODE VIEW -->
+    <section id="episodeView" class="view hidden">
+      <div class="ep-header">
+        <button id="epBackHomeBtn" type="button" class="back-link">← 作品一覧へ</button>
+        <div class="ep-work-row">
+          <span id="epWorkAvatar" class="seal seal-lg">竹</span>
+          <div class="brand-text">
+            <h2 id="epWorkTitle" class="font-mincho" style="margin:0;font-size:16px;">『竹取物語』</h2>
+            <p id="epWorkRelation" style="margin:2px 0 0;font-size:12px;color:#6d665a;">配役</p>
+          </div>
+        </div>
+        <div class="tier-filter-row" id="epTierFilters">
+          <button type="button" data-tier="all" class="tier-tab active">すべて</button>
+          <button type="button" data-tier="A" class="tier-tab">重要度A</button>
+          <button type="button" data-tier="B" class="tier-tab">重要度B</button>
+          <button type="button" data-tier="C" class="tier-tab">重要度C</button>
+          <button type="button" data-tier="keigo" class="tier-tab">敬語のみ</button>
+        </div>
+        <button id="epPlayWorkRandomBtn" type="button" class="btn-primary">この条件から十場面を解く</button>
+      </div>
+      <div id="episodeList" class="ep-list"></div>
+    </section>
+
+    <!-- CHAT VIEW -->
+    <section id="chatView" class="view hidden">
+      <div class="chat-subbar">
+        <div class="chat-subbar-left">
+          <button id="quitChatBtn" type="button" style="color:var(--ink-sub);padding:0;flex-shrink:0;">← 戻る</button>
+          <span class="link-sep">|</span>
+          <span id="chatRelationBanner" class="chat-rel">作品・配役</span>
+        </div>
+        <span id="chatTurnBadge" class="font-mincho tabular" style="font-weight:700;flex-shrink:0;">1 / 10</span>
+      </div>
+
+      <div id="chatMessages" class="chat-stream"></div>
+
+      <div class="composer">
+        <div class="composer-guide">
+          <span id="replyGuideText">返答を選ぶ（1〜4キー対応）</span>
+          <span id="replyBucketTag"></span>
+        </div>
+        <div id="choicesGrid" class="choices-grid"></div>
+        <div id="nextTurnWrap" class="next-wrap hidden">
+          <button id="nextTurnBtn" type="button" class="next-btn">次の場面へ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESULT VIEW -->
+    <section id="resultView" class="view hidden">
+      <div class="result-wrap">
+        <div class="result-card">
+          <div class="result-head">
+            <h2 class="font-mincho" style="margin:0;font-size:16px;">一区切り</h2>
+            <span id="resultTitleTag" style="font-size:12px;color:#6d665a;">重要度A</span>
+          </div>
+          <div class="result-kpis">
+            <div class="kpi-box">
+              <div class="kpi-label">正答</div>
+              <div id="resScore" class="kpi-val font-mincho tabular">0 / 10</div>
+            </div>
+            <div class="kpi-box kpi-box-red">
+              <div class="kpi-label" style="color:var(--enji);">要復習</div>
+              <div id="resMissCount" class="kpi-val font-mincho tabular" style="color:var(--enji);">0語</div>
+            </div>
+          </div>
+          <div style="font-size:12px;font-weight:500;color:var(--ink-sub);">今回の語句</div>
+          <div id="resultSummaryList" class="result-list"></div>
+          <div class="result-actions">
+            <button id="revengeBtn" type="button" class="btn-solid-red flex-1">間違えた語だけ解き直す</button>
+            <button id="replayBtn" type="button" class="btn-primary flex-1">別選択肢でもう一度</button>
+            <button id="resultHomeBtn" type="button" class="btn-outline-ink">一覧へ</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Reset Modal -->
+  <div id="resetModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 class="font-mincho" style="margin:0 0 8px;font-size:16px;">学習記録を初期化しますか？</h3>
+      <p style="margin:0;font-size:12px;color:var(--ink-sub);line-height:1.6;">全330語の定着状況が初期状態に戻ります。</p>
+      <div class="modal-actions">
+        <button id="resetCancelBtn" type="button" class="btn-outline-ink">やめる</button>
+        <button id="resetConfirmBtn" type="button" class="btn-solid-red" style="width:auto;">初期化する</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

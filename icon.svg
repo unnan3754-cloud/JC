@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#fcfaf5"/>
+  <rect x="76" y="76" width="360" height="360" fill="none" stroke="#963232" stroke-width="20"/>
+  <text x="256" y="328" text-anchor="middle" font-family="'Hiragino Mincho ProN', 'Yu Mincho', serif" font-size="230" font-weight="700" fill="#963232">古</text>
+</svg>
