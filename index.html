@@ -116,7 +116,10 @@
           <button type="button" data-tier="C" class="tier-tab">重要度C</button>
           <button type="button" data-tier="keigo" class="tier-tab">敬語のみ</button>
         </div>
-        <button id="epPlayWorkRandomBtn" type="button" class="btn-primary">この条件から十場面を解く</button>
+        <div class="btn-grid-2">
+          <button id="epResumeBtn" type="button" class="btn-primary">第1話から始める</button>
+          <button id="epPlayWorkRandomBtn" type="button" class="btn-outline-ink">この条件から十場面</button>
+        </div>
       </div>
       <div id="episodeList" class="ep-list"></div>
     </section>
@@ -129,7 +132,10 @@
           <span class="link-sep">|</span>
           <span id="chatRelationBanner" class="chat-rel">作品・配役</span>
         </div>
-        <span id="chatTurnBadge" class="font-mincho tabular" style="font-weight:700;flex-shrink:0;">1 / 10</span>
+        <div class="chat-subbar-right">
+          <button id="fontScaleBtn" type="button" class="font-scale-btn" title="会話の文字サイズを切り替え">文字：標準</button>
+          <span id="chatTurnBadge" class="font-mincho tabular" style="font-weight:700;flex-shrink:0;">1 / 10</span>
+        </div>
       </div>
 
       <div id="chatMessages" class="chat-stream"></div>

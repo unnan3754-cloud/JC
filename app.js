@@ -6005,6 +6005,75 @@ let BASE_WORDS = [...FALLBACK_WORDS];
 let WORD_BANK = [...BASE_WORDS];
 const STORAGE_PROGRESS_KEY = 'kobun330_tier_v2_progress';
 const STORAGE_CUSTOM_WORDS_KEY = 'kobun330_tier_v2_custom_words';
+const STORAGE_RESUME_KEY = 'kobun330_resume_v1';
+const STORAGE_FONT_SCALE_KEY = 'kobun330_font_scale_v1';
+
+let resumeMap = {};
+let fontScale = 'improved';
+
+function loadResumeMap() {
+  try {
+    const raw = localStorage.getItem(STORAGE_RESUME_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') resumeMap = parsed;
+    }
+  } catch (e) {}
+}
+function saveResumeMap() {
+  try { localStorage.setItem(STORAGE_RESUME_KEY, JSON.stringify(resumeMap)); } catch (e) {}
+}
+function applyFontScale(scale) {
+  fontScale = scale === 'large' ? 'large' : 'improved';
+  document.body.dataset.fontScale = fontScale;
+  const btn = document.getElementById('fontScaleBtn');
+  if (btn) btn.textContent = fontScale === 'large' ? '文字：大' : '文字：標準';
+  try { localStorage.setItem(STORAGE_FONT_SCALE_KEY, fontScale); } catch (e) {}
+}
+function loadFontScale() {
+  try {
+    const saved = localStorage.getItem(STORAGE_FONT_SCALE_KEY);
+    applyFontScale(saved === 'large' ? 'large' : 'improved');
+  } catch (e) {
+    applyFontScale('improved');
+  }
+}
+
+function getWorkResumeInfo(workId) {
+  const allWorkWords = WORD_BANK.filter(w => w.work === workId);
+  const epNums = Array.from(new Set(allWorkWords.map(w => w.ep))).sort((a, b) => a - b);
+  if (epNums.length === 0) return { hasProgress: false, ep: 1, nextIndex: 0, epLen: 0 };
+
+  const saved = resumeMap[workId];
+  if (saved && epNums.includes(saved.ep)) {
+    const epWords = allWorkWords.filter(w => w.ep === saved.ep);
+    const idx = Math.min(Math.max(0, saved.nextIndex || 0), Math.max(0, epWords.length - 1));
+    const anyAttempt = allWorkWords.some(w => getState(w.id).attempts > 0);
+    return { hasProgress: anyAttempt || idx > 0 || saved.ep > epNums[0], ep: saved.ep, nextIndex: idx, epLen: epWords.length };
+  }
+
+  const anyAttempt = allWorkWords.some(w => getState(w.id).attempts > 0);
+  if (!anyAttempt) {
+    const firstEp = epNums[0];
+    return { hasProgress: false, ep: firstEp, nextIndex: 0, epLen: allWorkWords.filter(w => w.ep === firstEp).length };
+  }
+
+  for (const epNum of epNums) {
+    const epWords = allWorkWords.filter(w => w.ep === epNum);
+    const firstUnattemptedIdx = epWords.findIndex(w => getState(w.id).attempts === 0);
+    if (firstUnattemptedIdx !== -1) {
+      return { hasProgress: true, ep: epNum, nextIndex: firstUnattemptedIdx, epLen: epWords.length };
+    }
+  }
+  for (const epNum of epNums) {
+    const epWords = allWorkWords.filter(w => w.ep === epNum);
+    if (epWords.some(w => getState(w.id).bucket !== 'green')) {
+      return { hasProgress: true, ep: epNum, nextIndex: 0, epLen: epWords.length };
+    }
+  }
+  const firstEp = epNums[0];
+  return { hasProgress: false, ep: firstEp, nextIndex: 0, epLen: allWorkWords.filter(w => w.ep === firstEp).length };
+}
 
 let progress = {};
 let currentWorkId = null;
@@ -6044,6 +6113,8 @@ async function initApp() {
     if (!progress[w.id]) progress[w.id] = { bucket: 'yellow', streak: 0, attempts: 0, wrong: 0 };
   });
 
+  loadResumeMap();
+  loadFontScale();
   switchView('home');
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -6121,6 +6192,7 @@ function switchView(view) {
   episodeView.classList.toggle('hidden', view !== 'episode');
   chatView.classList.toggle('hidden', view !== 'chat');
   resultView.classList.toggle('hidden', view !== 'result');
+  window.scrollTo(0, 0);
 
   if (view === 'home') {
     document.getElementById('headerIcon').textContent = '古';
@@ -6229,10 +6301,11 @@ function renderHome() {
   });
 }
 
-function openWorkEpisodes(workId) {
+function openWorkEpisodes(workId, scrollToResume = true) {
   currentWorkId = workId;
   const wk = WORKS[workId];
   const allWorkWords = WORD_BANK.filter(w => w.work === workId);
+  const resumeInfo = getWorkResumeInfo(workId);
   const filteredWords = currentEpTierFilter === 'all'
     ? allWorkWords
     : currentEpTierFilter === 'keigo'
@@ -6242,6 +6315,15 @@ function openWorkEpisodes(workId) {
   document.getElementById('epWorkAvatar').textContent = wk.avatar;
   document.getElementById('epWorkTitle').textContent = `『${wk.title}』`;
   document.getElementById('epWorkRelation').textContent = `${wk.relation}（収録 ${allWorkWords.length}語）`;
+
+  const resumeBtn = document.getElementById('epResumeBtn');
+  if (resumeInfo.hasProgress) {
+    resumeBtn.textContent = resumeInfo.nextIndex > 0
+      ? `第${resumeInfo.ep}話の続き（${resumeInfo.nextIndex + 1}/${resumeInfo.epLen}〜）`
+      : `第${resumeInfo.ep}話から続ける`;
+  } else {
+    resumeBtn.textContent = `第${resumeInfo.ep}話から始める`;
+  }
 
   document.getElementById('headerIcon').textContent = wk.avatar;
   document.getElementById('headerTitle').textContent = `『${wk.title}』`;
@@ -6254,36 +6336,51 @@ function openWorkEpisodes(workId) {
   const epNums = Array.from(new Set(filteredWords.map(w => w.ep))).sort((a, b) => a - b);
   const epListEl = document.getElementById('episodeList');
   if (epNums.length === 0) {
-    epListEl.innerHTML = '<div style="font-size:12px;color:var(--ink-muted);padding:12px 0;">この重要度に該当する語句はありません。</div>';
+    epListEl.innerHTML = '<div style="font-size:12px;color:var(--ink-muted);padding:12px 0;">この条件に該当する語句はありません。</div>';
   } else {
     epListEl.innerHTML = epNums.map(epNum => {
       const epWords = filteredWords.filter(w => w.ep === epNum);
       const g = epWords.filter(w => getState(w.id).bucket === 'green').length;
       const r = epWords.filter(w => getState(w.id).bucket === 'red').length;
+      const isResumeEp = currentEpTierFilter === 'all' && resumeInfo.hasProgress && epNum === resumeInfo.ep;
       const chips = epWords.map(w => {
         const b = getState(w.id).bucket;
         const cls = b === 'green' ? 'chip chip-green' : b === 'red' ? 'chip chip-red' : 'chip';
         return `<span class="${cls}">[${keigoShortLabel(w)}] ${w.word}</span>`;
       }).join('');
+      const btnText = isResumeEp && resumeInfo.nextIndex > 0
+        ? `続きから読む（${resumeInfo.nextIndex + 1}/${epWords.length}場面目〜）`
+        : `この話を読む（${epWords.length}場面）`;
       return `
-        <div class="ep-card">
+        <div class="ep-card ${isResumeEp ? 'ep-card-current' : ''}" data-ep-card="${epNum}">
           <div class="ep-card-head">
-            <div class="ep-card-title font-mincho">第${epNum}話</div>
+            <div class="ep-card-title font-mincho">第${epNum}話${isResumeEp ? '<span class="resume-badge">続き</span>' : ''}</div>
             <div class="tabular" style="font-size:12px;color:var(--ink-sub);">
               済 ${g}/${epWords.length}${r > 0 ? `・<span style="color:var(--enji);">復${r}</span>` : ''}
             </div>
           </div>
           <div class="ep-chips">${chips}</div>
-          <button type="button" data-ep="${epNum}" class="ep-play-btn">この話を読む（${epWords.length}場面）</button>
+          <button type="button" data-ep="${epNum}" data-resume-idx="${isResumeEp ? resumeInfo.nextIndex : 0}" class="ep-play-btn">${btnText}</button>
         </div>
       `;
     }).join('');
 
     epListEl.querySelectorAll('.ep-play-btn').forEach(btn => {
-      btn.addEventListener('click', () => startEpisodeChat(workId, Number(btn.dataset.ep)));
+      btn.addEventListener('click', () => startEpisodeChat(workId, Number(btn.dataset.ep), Number(btn.dataset.resumeIdx || 0)));
     });
   }
+
   switchView('episode');
+
+  if (scrollToResume && currentEpTierFilter === 'all' && resumeInfo.hasProgress && resumeInfo.ep > 1) {
+    requestAnimationFrame(() => {
+      const targetCard = epListEl.querySelector(`[data-ep-card="${resumeInfo.ep}"]`);
+      if (targetCard) {
+        const top = targetCard.getBoundingClientRect().top + window.scrollY - 72;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+      }
+    });
+  }
 }
 
 function pickPrioritized(items, limit) {
@@ -6323,13 +6420,21 @@ function startKeigoChat(mode) {
   });
 }
 
-function startEpisodeChat(workId, epNum) {
+function startEpisodeChat(workId, epNum, startIndex = 0) {
   const wk = WORKS[workId];
   const queue = WORD_BANK.filter(w => w.work === workId && w.ep === epNum && matchesEpFilter(w, currentEpTierFilter));
+  const safeStart = Math.min(Math.max(0, startIndex), Math.max(0, queue.length - 1));
+  if (currentEpTierFilter === 'all') {
+    resumeMap[workId] = { ep: epNum, nextIndex: safeStart };
+    saveResumeMap();
+  }
   beginSession({
     title: `『${wk.title}』第${epNum}話`,
     returnView: 'episode',
-    replayFn: () => startEpisodeChat(workId, epNum),
+    trackWorkId: currentEpTierFilter === 'all' ? workId : null,
+    trackEp: currentEpTierFilter === 'all' ? epNum : null,
+    startIndex: safeStart,
+    replayFn: () => startEpisodeChat(workId, epNum, 0),
     queue
   });
 }
@@ -6368,7 +6473,7 @@ function startRedChat(explicitIds = null) {
 }
 
 function beginSession(cfg) {
-  session = { ...cfg, index: 0, answered: false, currentChoices: [], results: [] };
+  session = { ...cfg, index: cfg.startIndex || 0, answered: false, currentChoices: [], results: [] };
   document.getElementById('chatMessages').innerHTML = '';
   switchView('chat');
   renderCurrentTurn();
@@ -6435,6 +6540,18 @@ function handleReply(idx) {
 
   const st = recordAnswer(w.id, isCorrect);
   session.results.push({ w, isCorrect });
+  if (session.trackWorkId && session.trackEp != null) {
+    const nextIdx = session.index + 1;
+    if (nextIdx < session.queue.length) {
+      resumeMap[session.trackWorkId] = { ep: session.trackEp, nextIndex: nextIdx };
+    } else {
+      const workEps = Array.from(new Set(WORD_BANK.filter(x => x.work === session.trackWorkId).map(x => x.ep))).sort((a, b) => a - b);
+      const pos = workEps.indexOf(session.trackEp);
+      const nextEp = (pos !== -1 && pos + 1 < workEps.length) ? workEps[pos + 1] : workEps[0];
+      resumeMap[session.trackWorkId] = { ep: nextEp, nextIndex: 0 };
+    }
+    saveResumeMap();
+  }
   updateHeaderBadges();
 
   document.querySelectorAll('#choicesGrid .choice-btn').forEach((btn, i) => {
@@ -6526,12 +6643,21 @@ document.getElementById('quitChatBtn').addEventListener('click', () => {
 document.querySelectorAll('#epTierFilters .tier-tab').forEach(btn => {
   btn.addEventListener('click', () => {
     currentEpTierFilter = btn.dataset.tier;
-    if (currentWorkId) openWorkEpisodes(currentWorkId);
+    if (currentWorkId) openWorkEpisodes(currentWorkId, false);
   });
 });
 document.getElementById('startRandomBtn').addEventListener('click', () => startRandomChat());
 document.getElementById('startRedBtn').addEventListener('click', () => startRedChat());
+document.getElementById('epResumeBtn').addEventListener('click', () => {
+  if (!currentWorkId) return;
+  currentEpTierFilter = 'all';
+  const info = getWorkResumeInfo(currentWorkId);
+  startEpisodeChat(currentWorkId, info.ep, info.nextIndex);
+});
 document.getElementById('epPlayWorkRandomBtn').addEventListener('click', () => { if (currentWorkId) startWorkRandomChat(currentWorkId); });
+document.getElementById('fontScaleBtn').addEventListener('click', () => {
+  applyFontScale(fontScale === 'large' ? 'improved' : 'large');
+});
 document.getElementById('nextTurnBtn').addEventListener('click', () => { if (!session) return; session.index += 1; renderCurrentTurn(); });
 document.getElementById('revengeBtn').addEventListener('click', () => {
   if (!session) return;
@@ -6603,8 +6729,10 @@ document.getElementById('resetModalOpenBtn').addEventListener('click', () => res
 document.getElementById('resetCancelBtn').addEventListener('click', () => resetModal.classList.add('hidden'));
 document.getElementById('resetConfirmBtn').addEventListener('click', () => {
   progress = {};
+  resumeMap = {};
   WORD_BANK.forEach(w => { progress[w.id] = { bucket: 'yellow', streak: 0, attempts: 0, wrong: 0 }; });
   saveProgress();
+  saveResumeMap();
   resetModal.classList.add('hidden');
   renderHome();
   updateHeaderBadges();
