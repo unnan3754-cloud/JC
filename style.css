@@ -442,3 +442,21 @@ button {
   margin-right: 4px;
   vertical-align: 1px;
 }
+
+.note-core {
+  margin: 6px 0;
+  padding: 6px 10px;
+  background: var(--paper-soft);
+  border-left: 2.5px solid var(--ai);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.core-label {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ai);
+  margin-right: 6px;
+  letter-spacing: 0.04em;
+}
