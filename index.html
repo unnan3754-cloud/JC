@@ -99,6 +99,10 @@
             <button id="startDueBtn" type="button" class="btn-outline-red">期限到来・要復習を回収</button>
           </div>
           <button id="startCrossMixBtn" type="button" class="btn-mix">単語7＋文法3 横断10場面（共テ本番ミックス）</button>
+          <div class="feature-grid-2">
+            <button id="openStoryPickerBtn" type="button" class="btn-story">10場面・チャット連続読み</button>
+            <button id="startTrapTestBtn" type="button" class="btn-trap">共テ罠10問・3分テスト</button>
+          </div>
         </div>
 
         <div class="section-block">
@@ -169,6 +173,7 @@
             <button id="startGrammarDueBtn" type="button" class="btn-outline-red">文法の期限到来・要復習</button>
           </div>
           <button id="startCrossMixBtn2" type="button" class="btn-mix">単語7＋文法3 横断10場面（共テ本番ミックス）</button>
+          <button id="startTrapTestBtn2" type="button" class="btn-trap" style="width:100%;margin-top:8px;">共テ罠10問・3分テスト（多義語50語×識別40問）</button>
         </div>
 
         <div class="section-block">
@@ -243,6 +248,8 @@
           <span id="chatRelationBanner" class="chat-rel">作品・配役</span>
         </div>
         <div class="chat-subbar-right">
+          <span id="trapTimerPill" class="trap-timer-pill tabular hidden">残り 03:00</span>
+          <button id="storyStyleToggleBtn" type="button" class="font-scale-btn hidden" title="下線と空欄を切り替え">表示：下線</button>
           <button id="chatDirQuickBtn" type="button" class="font-scale-btn" title="単語の出題方向を切り替え">古→現</button>
           <button id="fontScaleBtn" type="button" class="font-scale-btn" title="文字サイズを切り替え">文字：標準</button>
           <span id="chatTurnBadge" class="font-mincho tabular" style="font-weight:700;flex-shrink:0;">1 / 10</span>
@@ -302,6 +309,7 @@
           <div id="resultSummaryList" class="result-list"></div>
           <div class="result-actions">
             <button id="revengeBtn" type="button" class="btn-solid-red flex-1">間違えた問題だけ解き直す</button>
+            <button id="nextStoryBtn" type="button" class="btn-story flex-1 hidden">次の幕を読む →</button>
             <button id="replayBtn" type="button" class="btn-primary flex-1">別の10場面を解く</button>
             <button id="resultHomeBtn" type="button" class="btn-outline-ink">一覧へ</button>
           </div>
@@ -346,6 +354,27 @@
       <div class="modal-actions">
         <button id="scienceCloseBtn" type="button" class="btn-primary" style="width:auto;">閉じる</button>
       </div>
+    </div>
+  </div>
+  
+  <!-- 10-Scene Continuous Story Chat Picker Modal -->
+  <div id="storyPickerModal" class="modal-backdrop hidden">
+    <div class="modal-card story-modal-card">
+      <div class="story-modal-head">
+        <div>
+          <h3 class="font-mincho" style="margin:0;font-size:16px;">10場面・チャット連続読み</h3>
+          <p id="storyPickerSub" style="margin:2px 0 0;font-size:11.5px;color:var(--ink-muted);">1幕6〜7対話をLINE風の連続会話で一気読み（読了 0 / 10幕）</p>
+        </div>
+        <button id="storyPickerCloseBtn" type="button" class="hdr-pill-btn">閉じる</button>
+      </div>
+      <div class="story-style-bar">
+        <span style="font-size:11.5px;color:var(--ink-sub);font-weight:600;">出題表示</span>
+        <div class="seg-group" id="storyStyleSelector">
+          <button type="button" data-sstyle="underline" class="seg-btn active">下線（意味を即答）</button>
+          <button type="button" data-sstyle="blank" class="seg-btn">空欄（古語・敬語を埋める）</button>
+        </div>
+      </div>
+      <div id="storySceneList" class="story-scene-list"></div>
     </div>
   </div>
   <script src="./app.js"></script>
