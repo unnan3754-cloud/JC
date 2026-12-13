@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kobun-taiwacho-v108-r4';
+const CACHE_NAME = 'kobun-taiwacho-v108-r8';
 const ASSETS = [
   './',
   './index.html',

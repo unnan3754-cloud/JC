@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#fcfaf5" />
+  <meta name="theme-color" content="#f5f2ea" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="古文対話帖" />
-  <title>古文対話帖｜108論文準拠（単語330語＋共テ文法50問（実失点10問付））</title>
+  <title>古文対話帖｜単語330語＋共テ文法50問</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -15,100 +16,165 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-<div class="app-shell">
-    <header class="app-header">
+  <div id="appShell" class="app-shell">
+    <!-- GLOBAL HEADER (Home / Episode / Result; hidden during Chat) -->
+    <header id="appHeader" class="app-header">
       <button id="headerBackBtn" type="button" class="header-brand">
+        <span id="headerBackArrow" class="header-back-arrow hidden" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>戻る</span>
+        </span>
         <span id="headerIcon" class="seal seal-sm">古</span>
         <div class="brand-text">
           <div id="headerTitle" class="brand-title font-mincho">古文対話帖</div>
-          <div id="headerSub" class="brand-sub">108論文準拠・単語330語＋共テ文法50問（実失点10問付）</div>
+          <div id="headerSub" class="brand-sub">単語330＋文法50</div>
         </div>
       </button>
       <div class="header-right">
-        <div class="header-stats tabular">
-          <span id="headerGreenBadge" class="stat-green">済 0%</span>
-          <span class="stat-sep">|</span>
+        <div id="headerStats" class="header-stats tabular">
+          <span id="headerGreenBadge" class="stat-green">定着 0%</span>
+          <span class="stat-sep" aria-hidden="true">/</span>
           <span id="headerDueBadge" class="stat-red">復習 0</span>
         </div>
-        <button id="scienceInfoBtn" type="button" class="hdr-pill-btn">108論文</button>
+        <button id="scienceInfoBtn" type="button" class="hdr-pill-btn" aria-label="学習設計の説明">学習法</button>
       </div>
     </header>
 
-    <!-- Domain Switcher Bar (Visible on Home) -->
-    <nav id="domainTabs" class="domain-tabs">
+    <!-- DOMAIN SWITCHER (Visible on Home only) -->
+    <nav id="domainTabs" class="domain-tabs" aria-label="学習領域切替">
       <button type="button" id="tabWordsBtn" data-domain="words" class="domain-tab active font-mincho">
-        単語 <span id="tabWordsCount" class="tab-pill tabular">330語</span>
+        <span>単語</span>
+        <span id="tabWordsCount" class="tab-pill tabular">330語</span>
       </button>
       <button type="button" id="tabGrammarBtn" data-domain="grammar" class="domain-tab font-mincho">
-        文法 <span id="tabGrammarCount" class="tab-pill tabular">50問</span>
+        <span>文法</span>
+        <span id="tabGrammarCount" class="tab-pill tabular">50問</span>
       </button>
     </nav>
 
-    <div id="toast" class="toast hidden"></div>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-    <!-- HOME VIEW (WORDS + GRAMMAR TABS) -->
+    <!-- HOME VIEW -->
     <section id="homeView" class="view">
+      <!-- Interrupted Session Resume Card -->
+      <div id="resumeSessionCard" class="resume-banner hidden">
+        <div class="resume-banner-body">
+          <div class="resume-kicker">中断中の学習があります</div>
+          <div id="resumeSessionTitle" class="resume-title font-mincho">今日の最適10場面</div>
+          <div id="resumeSessionMeta" class="resume-meta tabular">3 / 10 場面まで回答済</div>
+        </div>
+        <div class="resume-banner-actions">
+          <button id="resumeSessionBtn" type="button" class="btn-primary btn-sm">続きから再開</button>
+          <button id="discardSessionBtn" type="button" class="btn-ghost btn-sm">破棄</button>
+        </div>
+      </div>
+
       <!-- ===== WORDS HOME ===== -->
       <div id="wordsHomePane">
-        <div class="section-block">
+        <div class="home-hero-card">
           <div class="ledger-row">
-            <span style="color:var(--ink-sub);">収録単語 <strong id="totalWordsCount" class="font-mincho" style="font-size:14px;color:var(--ink);">330</strong> 語</span>
-            <div class="ledger-counts tabular">
-              <span style="color:var(--enji);">要復習 <strong id="countRed">0</strong></span>
-              <span style="color:var(--ink-muted);">未定着 <strong id="countYellow">330</strong></span>
-              <span style="color:var(--matsu);">定着 <strong id="countGreen">0</strong></span>
-            </div>
+            <span class="ledger-title">収録単語 <strong id="totalWordsCount" class="font-mincho tabular">330</strong> 語</span>
+            <span id="wordsDueDoneBadge" class="due-done-pill hidden">今日の復習は完了 ✓</span>
           </div>
-          <div class="bar-track"><div id="homeMasteryBar" class="bar-fill" style="width:0%;"></div></div>
+          <div class="ledger-counts tabular">
+            <span class="cnt-red">要復習 <strong id="countRed">0</strong></span>
+            <span class="cnt-muted">未定着 <strong id="countYellow">330</strong></span>
+            <span class="cnt-green">定着 <strong id="countGreen">0</strong></span>
+          </div>
+          <div class="bar-track" aria-hidden="true"><div id="homeMasteryBar" class="bar-fill" style="width:0%;"></div></div>
 
           <div class="sci-strip tabular">
             <div class="sci-cell">
-              <div class="sci-cell-k">今日の間隔復習</div>
+              <div class="sci-cell-k">今日の復習</div>
               <div id="statDueToday" class="sci-cell-v due">0 語</div>
             </div>
             <div class="sci-cell">
-              <div class="sci-cell-k">即答率（3.5秒以内）</div>
+              <div class="sci-cell-k">即答率</div>
               <div id="statFluency" class="sci-cell-v ok">--</div>
             </div>
             <div class="sci-cell">
-              <div class="sci-cell-k">過信ミス（過補正）</div>
+              <div class="sci-cell-k">思い込みミス</div>
               <div id="statHyper" class="sci-cell-v warn">0 回</div>
             </div>
           </div>
 
-          <div class="mode-panel">
-            <div class="mode-row">
-              <span class="mode-label">対話の向き</span>
-              <div class="seg-group" id="dirSelector">
-                <button type="button" data-dir="read" class="seg-btn active">共テ読解（古→現）</button>
-                <button type="button" data-dir="produce" class="seg-btn">産出（現→古）</button>
-                <button type="button" data-dir="mix" class="seg-btn">双方向</button>
-              </div>
-            </div>
-            <div class="mode-row">
-              <span class="mode-label">記憶強化ロジック</span>
-              <div class="toggle-chips">
-                <button type="button" id="toggleRecallGate" class="toggle-chip on">想起先行：ON</button>
-                <button type="button" id="toggleRelearn" class="toggle-chip on">誤答の即時再出題：ON</button>
-              </div>
-            </div>
+          <div id="wordsCtaGrid" class="primary-cta-grid">
+            <button id="startOptimalBtn" type="button" class="btn-primary">今日の最適10場面</button>
+            <button id="startDueBtn" type="button" class="btn-due">復習を片づける</button>
           </div>
 
-          <div class="btn-grid-2">
-            <button id="startOptimalBtn" type="button" class="btn-primary">今日の最適10場面（単語）</button>
-            <button id="startDueBtn" type="button" class="btn-outline-red">期限到来・要復習を回収</button>
-          </div>
-          <button id="startCrossMixBtn" type="button" class="btn-mix">単語7＋文法3 横断10場面（共テ本番ミックス）</button>
-          <div class="feature-grid-2">
-            <button id="openStoryPickerBtn" type="button" class="btn-story">10場面・チャット連続読み</button>
-            <button id="startTrapTestBtn" type="button" class="btn-trap">共テ罠10問・3分テスト</button>
-          </div>
-          <button id="startPersonalWeakBtn" type="button" class="btn-myerr" style="margin-top:8px;">自分の失点専用・罠10問（12/12青パック＋過去問）</button>
+          <details class="settings-accordion" id="wordsSettingsAccordion">
+            <summary class="settings-summary">
+              <span class="settings-summary-left">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+                <span id="wordsSettingsSummaryText">古→現・想起ON・再挑戦ON</span>
+              </span>
+              <svg class="ico ico-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="settings-body">
+              <div class="mode-row">
+                <span class="mode-label">対話の向き</span>
+                <div class="seg-group" id="dirSelector">
+                  <button type="button" data-dir="read" class="seg-btn active">古→現</button>
+                  <button type="button" data-dir="produce" class="seg-btn">現→古</button>
+                  <button type="button" data-dir="mix" class="seg-btn">双方向</button>
+                </div>
+              </div>
+              <div class="mode-row">
+                <span class="mode-label">学習オプション</span>
+                <div class="toggle-chips">
+                  <button type="button" id="toggleRecallGate" class="toggle-chip on">まず思い出す：ON</button>
+                  <button type="button" id="toggleRelearn" class="toggle-chip on">すぐ再挑戦：ON</button>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="section-block">
           <div class="section-head">
-            <h2 class="section-title font-mincho">共通テスト重要度から解く（一般語）</h2>
+            <h2 class="section-title font-mincho">特訓モード</h2>
+            <span class="section-note">共通テスト実戦・連続読み・弱点集中</span>
+          </div>
+          <div class="training-grid">
+            <button id="startCrossMixBtn" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-ai">本番形式</span>
+                <span class="training-meta tabular">10問</span>
+              </div>
+              <div class="training-title font-mincho">横断ミックス</div>
+              <div class="training-sub">単語7＋文法3を交互出題</div>
+            </button>
+            <button id="openStoryPickerBtn" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-matsu">会話読解</span>
+                <span class="training-meta tabular">全10幕</span>
+              </div>
+              <div class="training-title font-mincho">10場面・連続読み</div>
+              <div class="training-sub">物語の掛け合いを一気読み</div>
+            </button>
+            <button id="startTrapTestBtn" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-kuchi">3分計測</span>
+                <span class="training-meta tabular">10問</span>
+              </div>
+              <div class="training-title font-mincho">共テ罠3分テスト</div>
+              <div class="training-sub">多義語50語×識別50問</div>
+            </button>
+            <button id="startPersonalWeakBtn" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-enji">弱点特化</span>
+                <span class="training-meta tabular">10問</span>
+              </div>
+              <div class="training-title font-mincho">自分の失点専用</div>
+              <div class="training-sub">共テひっかけ問題</div>
+            </button>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="section-head">
+            <h2 class="section-title font-mincho">重要度から解く（一般語）</h2>
             <span class="section-note">敬語を除く278語・類義語弁別4択</span>
           </div>
           <div id="tierGrid" class="tier-grid"></div>
@@ -116,16 +182,16 @@
 
         <div class="section-block">
           <div class="section-head">
-            <h2 class="section-title font-mincho">敬語だけで解く（尊敬・謙譲弁別）</h2>
+            <h2 class="section-title font-mincho">敬語だけで解く</h2>
             <span class="section-note">全52語・尊敬26語／謙譲26語</span>
           </div>
           <div id="keigoGrid" class="tier-grid"></div>
         </div>
 
-        <div class="work-list-wrap">
+        <div class="section-block section-last">
           <div class="section-head">
             <h2 class="section-title font-mincho">作品から入る</h2>
-            <span class="section-note">各話五場面・続きから再開可</span>
+            <span class="section-note">各話5場面・続きから再開可</span>
           </div>
           <div id="characterList" class="work-list"></div>
         </div>
@@ -133,83 +199,128 @@
 
       <!-- ===== GRAMMAR HOME ===== -->
       <div id="grammarHomePane" class="hidden">
-        <div class="section-block">
+        <div class="home-hero-card">
           <div class="ledger-row">
-            <span style="color:var(--ink-sub);">収録文法 <strong id="totalGrammarCount" class="font-mincho" style="font-size:14px;color:var(--ink);">50</strong> 問</span>
-            <div class="ledger-counts tabular">
-              <span style="color:var(--enji);">要復習 <strong id="gCountRed">0</strong></span>
-              <span style="color:var(--ink-muted);">未定着 <strong id="gCountYellow">50</strong></span>
-              <span style="color:var(--matsu);">定着 <strong id="gCountGreen">0</strong></span>
-            </div>
+            <span class="ledger-title">収録文法 <strong id="totalGrammarCount" class="font-mincho tabular">50</strong> 問</span>
+            <span id="grammarDueDoneBadge" class="due-done-pill hidden">今日の復習は完了 ✓</span>
           </div>
-          <div class="bar-track"><div id="grammarMasteryBar" class="bar-fill" style="width:0%;"></div></div>
+          <div class="ledger-counts tabular">
+            <span class="cnt-red">要復習 <strong id="gCountRed">0</strong></span>
+            <span class="cnt-muted">未定着 <strong id="gCountYellow">50</strong></span>
+            <span class="cnt-green">定着 <strong id="gCountGreen">0</strong></span>
+          </div>
+          <div class="bar-track" aria-hidden="true"><div id="grammarMasteryBar" class="bar-fill" style="width:0%;"></div></div>
 
           <div class="sci-strip tabular">
             <div class="sci-cell">
-              <div class="sci-cell-k">文法の間隔復習</div>
+              <div class="sci-cell-k">今日の復習</div>
               <div id="gStatDueToday" class="sci-cell-v due">0 問</div>
             </div>
             <div class="sci-cell">
-              <div class="sci-cell-k">即答率（3.5秒以内）</div>
+              <div class="sci-cell-k">即答率</div>
               <div id="gStatFluency" class="sci-cell-v ok">--</div>
             </div>
             <div class="sci-cell">
-              <div class="sci-cell-k">過信ミス（過補正）</div>
+              <div class="sci-cell-k">思い込みミス</div>
               <div id="gStatHyper" class="sci-cell-v warn">0 回</div>
             </div>
           </div>
 
-          <div class="mode-panel">
-            <div class="mode-row">
-              <span class="mode-label">記憶強化ロジック（単語と共通）</span>
-              <div class="toggle-chips">
-                <button type="button" id="gToggleRecallGate" class="toggle-chip on">想起先行：ON</button>
-                <button type="button" id="gToggleRelearn" class="toggle-chip on">誤答の即時再出題：ON</button>
-              </div>
-            </div>
+          <div id="grammarCtaGrid" class="primary-cta-grid">
+            <button id="startGrammarOptimalBtn" type="button" class="btn-primary">今日の最適10場面</button>
+            <button id="startGrammarDueBtn" type="button" class="btn-due">復習を片づける</button>
           </div>
 
-          <div class="btn-grid-2">
-            <button id="startGrammarOptimalBtn" type="button" class="btn-primary">今日の最適10場面（文法）</button>
-            <button id="startGrammarDueBtn" type="button" class="btn-outline-red">文法の期限到来・要復習</button>
-          </div>
-          <button id="startCrossMixBtn2" type="button" class="btn-mix">単語7＋文法3 横断10場面（共テ本番ミックス）</button>
-          <button id="startPersonalWeakBtn2" type="button" class="btn-myerr" style="width:100%;margin-top:8px;">自分の失点専用・罠10問（12/12青パック＋過去問）</button>
-          <button id="startTrapTestBtn2" type="button" class="btn-trap" style="width:100%;margin-top:8px;">共テ罠10問・3分テスト（多義語50語×識別50問）</button>
+          <details class="settings-accordion" id="grammarSettingsAccordion">
+            <summary class="settings-summary">
+              <span class="settings-summary-left">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+                <span id="grammarSettingsSummaryText">想起ON・再挑戦ON</span>
+              </span>
+              <svg class="ico ico-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="settings-body">
+              <div class="mode-row">
+                <span class="mode-label">学習オプション（単語と共通）</span>
+                <div class="toggle-chips">
+                  <button type="button" id="gToggleRecallGate" class="toggle-chip on">まず思い出す：ON</button>
+                  <button type="button" id="gToggleRelearn" class="toggle-chip on">すぐ再挑戦：ON</button>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="section-block">
           <div class="section-head">
-            <h2 class="section-title font-mincho">出題タイプ別（共テ頻出3分野＋自分の失点）</h2>
-            <span class="section-note">文脈から意味・正体を見抜く弁別4択</span>
+            <h2 class="section-title font-mincho">出題タイプ別</h2>
+            <span class="section-note">共テ頻出3分野＋自分の失点・文脈弁別4択</span>
           </div>
           <div id="grammarCatGrid" class="tier-grid"></div>
         </div>
 
-        <div class="section-block" style="flex:1;border-bottom:none;">
+        <div class="section-block">
           <div class="section-head">
-            <h2 class="section-title font-mincho">助動詞・識別トピック別ピンポイント演習</h2>
-            <span class="section-note">タップでその項目だけ対話演習</span>
+            <h2 class="section-title font-mincho">助動詞・識別トピック別演習</h2>
+            <span class="section-note">タップでその項目だけピンポイント演習</span>
           </div>
           <div id="grammarTopicChips" class="topic-chips"></div>
+        </div>
+
+        <div class="section-block section-last">
+          <div class="section-head">
+            <h2 class="section-title font-mincho">特訓モード</h2>
+            <span class="section-note">共通テスト実戦・連続読み・弱点集中</span>
+          </div>
+          <div class="training-grid">
+            <button id="startCrossMixBtn2" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-ai">本番形式</span>
+                <span class="training-meta tabular">10問</span>
+              </div>
+              <div class="training-title font-mincho">横断ミックス</div>
+              <div class="training-sub">単語7＋文法3を交互出題</div>
+            </button>
+            <button id="openStoryPickerBtn2" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-matsu">会話読解</span>
+                <span class="training-meta tabular">全10幕</span>
+              </div>
+              <div class="training-title font-mincho">10場面・連続読み</div>
+              <div class="training-sub">物語の掛け合いを一気読み</div>
+            </button>
+            <button id="startTrapTestBtn2" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-kuchi">3分計測</span>
+                <span class="training-meta tabular">10問</span>
+              </div>
+              <div class="training-title font-mincho">共テ罠3分テスト</div>
+              <div class="training-sub">多義語50語×識別50問</div>
+            </button>
+            <button id="startPersonalWeakBtn2" type="button" class="training-card">
+              <div class="training-card-top">
+                <span class="training-badge badge-enji">弱点特化</span>
+                <span class="training-meta tabular">10問</span>
+              </div>
+              <div class="training-title font-mincho">自分の失点専用</div>
+              <div class="training-sub">共テひっかけ問題</div>
+            </button>
+          </div>
         </div>
       </div>
 
       <footer class="app-footer">
-        <span id="simDayLabel">学習記録は端末に保存</span>
+        <div id="simDayLabel" class="footer-note">学習記録はこの端末に保存されます</div>
         <div class="footer-links">
           <label class="link-action">
-            単語JSONを追加
+            単語JSON追加
             <input id="addWordsInput" type="file" accept="application/json" class="hidden" />
           </label>
-          <span class="link-sep">/</span>
           <button id="exportBtn" type="button" class="link-action">記録を書き出す</button>
-          <span class="link-sep">/</span>
           <label class="link-action">
             読み込む
             <input id="importInput" type="file" accept="application/json" class="hidden" />
           </label>
-          <span class="link-sep">/</span>
           <button id="resetModalOpenBtn" type="button" class="link-action link-danger">初期化</button>
         </div>
       </footer>
@@ -218,69 +329,127 @@
     <!-- EPISODE VIEW -->
     <section id="episodeView" class="view hidden">
       <div class="ep-header">
-        <button id="epBackHomeBtn" type="button" class="back-link">← 作品一覧へ</button>
         <div class="ep-work-row">
           <span id="epWorkAvatar" class="seal seal-lg">竹</span>
           <div class="brand-text">
-            <h2 id="epWorkTitle" class="font-mincho" style="margin:0;font-size:16px;">『竹取物語』</h2>
-            <p id="epWorkRelation" style="margin:2px 0 0;font-size:12px;color:#6d665a;">配役</p>
+            <h2 id="epWorkTitle" class="ep-work-title font-mincho">『竹取物語』</h2>
+            <p id="epWorkRelation" class="ep-work-sub">配役</p>
           </div>
         </div>
         <div class="tier-filter-row" id="epTierFilters">
           <button type="button" data-tier="all" class="tier-tab active">すべて</button>
-          <button type="button" data-tier="A" class="tier-tab">重要度A</button>
-          <button type="button" data-tier="B" class="tier-tab">重要度B</button>
-          <button type="button" data-tier="C" class="tier-tab">重要度C</button>
-          <button type="button" data-tier="keigo" class="tier-tab">敬語のみ</button>
+          <button type="button" data-tier="A" class="tier-tab">A</button>
+          <button type="button" data-tier="B" class="tier-tab">B</button>
+          <button type="button" data-tier="C" class="tier-tab">C</button>
+          <button type="button" data-tier="keigo" class="tier-tab">敬語</button>
         </div>
-        <div class="btn-grid-2">
+        <div class="primary-cta-grid">
           <button id="epResumeBtn" type="button" class="btn-primary">第1話から始める</button>
-          <button id="epPlayWorkRandomBtn" type="button" class="btn-outline-ink">この条件から十場面</button>
+          <button id="epPlayWorkRandomBtn" type="button" class="btn-outline-ink">この条件から10場面</button>
         </div>
       </div>
       <div id="episodeList" class="ep-list"></div>
     </section>
 
-    <!-- CHAT VIEW (UNIFIED DIALOGUE FORMAT FOR WORDS & GRAMMAR) -->
-    <section id="chatView" class="view hidden">
-      <div class="chat-subbar">
-        <div class="chat-subbar-left">
-          <button id="quitChatBtn" type="button" style="color:var(--ink-sub);padding:0;flex-shrink:0;">← 戻る</button>
-          <span class="link-sep">|</span>
-          <span id="chatRelationBanner" class="chat-rel">作品・配役</span>
+    <!-- CHAT VIEW (100dvh FIXED FRAME + SINGLE-ROW HEADER + 2-PANE LANDSCAPE COCKPIT) -->
+    <section id="chatView" class="view chat-view hidden">
+      <header class="chat-topbar">
+        <button id="quitChatBtn" type="button" class="chat-top-btn" aria-label="戻る">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          <span>戻る</span>
+        </button>
+
+        <div class="chat-progress-center">
+          <div class="chat-progress-meta">
+            <span id="chatModeLabel" class="chat-mode-label">今日の最適10場面</span>
+            <span id="trapTimerPill" class="trap-timer-pill tabular hidden">残り 03:00</span>
+            <span id="chatTurnBadge" class="chat-turn-badge tabular">1 / 10</span>
+          </div>
+          <div class="chat-progress-track" aria-hidden="true">
+            <div id="chatProgressFill" class="chat-progress-fill" style="width:10%;"></div>
+          </div>
         </div>
-        <div class="chat-subbar-right">
-          <span id="trapTimerPill" class="trap-timer-pill tabular hidden">残り 03:00</span>
-          <button id="storyStyleToggleBtn" type="button" class="font-scale-btn hidden" title="下線と空欄を切り替え">表示：下線</button>
-          <button id="chatDirQuickBtn" type="button" class="font-scale-btn" title="単語の出題方向を切り替え">古→現</button>
-          <button id="fontScaleBtn" type="button" class="font-scale-btn" title="文字サイズを切り替え">文字：標準</button>
-          <span id="chatTurnBadge" class="font-mincho tabular" style="font-weight:700;flex-shrink:0;">1 / 10</span>
+
+        <button id="chatSettingsBtn" type="button" class="chat-top-btn" aria-label="表示設定" aria-expanded="false" aria-controls="chatSettingsSheet">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+          <span>設定</span>
+        </button>
+      </header>
+
+      <!-- Lightweight Display Settings Sheet -->
+      <div id="chatSettingsBackdrop" class="sheet-backdrop hidden"></div>
+      <div id="chatSettingsSheet" class="chat-settings-sheet hidden" role="dialog" aria-label="表示設定">
+        <div class="sheet-head">
+          <span class="sheet-title font-mincho">表示・学習設定</span>
+          <button id="chatSettingsCloseBtn" type="button" class="sheet-close-btn" aria-label="閉じる">閉じる</button>
+        </div>
+        <div class="sheet-group">
+          <span class="sheet-label">文字サイズ</span>
+          <div class="seg-group" id="sheetFontSelector">
+            <button type="button" data-font="improved" class="seg-btn active">標準</button>
+            <button type="button" data-font="large" class="seg-btn">大</button>
+          </div>
+        </div>
+        <div class="sheet-group" id="sheetDirGroup">
+          <span class="sheet-label">単語の出題方向（次問から適用）</span>
+          <div class="seg-group" id="sheetDirSelector">
+            <button type="button" data-dir="read" class="seg-btn active">古→現</button>
+            <button type="button" data-dir="produce" class="seg-btn">現→古</button>
+            <button type="button" data-dir="mix" class="seg-btn">双方向</button>
+          </div>
+        </div>
+        <div class="sheet-group" id="sheetRecallGroup">
+          <span class="sheet-label">まず思い出す</span>
+          <div class="seg-group" id="sheetRecallSelector">
+            <button type="button" data-recall="on" class="seg-btn active">ON</button>
+            <button type="button" data-recall="off" class="seg-btn">OFF</button>
+          </div>
+        </div>
+        <div class="sheet-group hidden" id="sheetStoryStyleGroup">
+          <span class="sheet-label">連続読みの表示（次セリフから適用）</span>
+          <div class="seg-group" id="sheetStoryStyleSelector">
+            <button type="button" data-sstyle="underline" class="seg-btn active">下線</button>
+            <button type="button" data-sstyle="blank" class="seg-btn">空欄</button>
+          </div>
         </div>
       </div>
 
-      <div id="chatMessages" class="chat-stream"></div>
-
-      <div class="composer">
-        <div class="composer-guide">
-          <span id="replyGuideText">頭の中で返答を思い浮かべてから4択を開く</span>
-          <span id="replyBucketTag"></span>
+      <!-- Main Study Container (Portrait: ScrollWrap + Dock / Landscape: 2-Pane Grid) -->
+      <div id="chatBody" class="chat-body">
+        <div id="chatScrollWrap" class="chat-scroll-wrap">
+          <div id="chatMessages" class="chat-stream"></div>
+          <div id="expContainer" class="exp-container hidden"></div>
         </div>
 
-        <div id="recallGate" class="recall-gate hidden">
-          <div class="recall-gate-text">
-            <strong id="recallPromptTitle">まず頭の中で意味・識別を思い浮かべてください</strong>
-            <span class="recall-gate-sub">選択肢を見る前に自力想起すると、記憶定着率が大きく高まります（Z / X キー対応）</span>
+        <div id="thumbDock" class="composer">
+          <div class="composer-guide">
+            <span id="replyGuideText">意味を頭に浮かべてからタップ</span>
+            <span id="replyBucketTag" class="bucket-tag"></span>
           </div>
-          <div class="recall-btns">
-            <button id="confHighBtn" type="button" class="btn-conf-high">◎ 浮かんだ（4択へ）</button>
-            <button id="confLowBtn" type="button" class="btn-conf-low">△ あやふや（4択へ）</button>
+
+          <div id="recallGate" class="recall-gate hidden">
+            <div class="recall-btns">
+              <button id="confHighBtn" type="button" class="btn-conf-high">
+                <span class="conf-mark">◎</span>
+                <span>浮かんだ</span>
+                <kbd class="pc-key">Z</kbd>
+              </button>
+              <button id="confLowBtn" type="button" class="btn-conf-low">
+                <span class="conf-mark">△</span>
+                <span>あやふや</span>
+                <kbd class="pc-key">X</kbd>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div id="choicesGrid" class="choices-grid hidden"></div>
+          <div id="choicesGrid" class="choices-grid hidden"></div>
 
-        <div id="nextTurnWrap" class="next-wrap hidden">
-          <button id="nextTurnBtn" type="button" class="next-btn">次の場面へ</button>
+          <div id="nextTurnWrap" class="next-wrap hidden">
+            <button id="nextTurnBtn" type="button" class="next-btn">
+              <span id="nextTurnBtnLabel">次の場面へ</span>
+              <kbd class="pc-key">Enter</kbd>
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -289,45 +458,61 @@
     <section id="resultView" class="view hidden">
       <div class="result-wrap">
         <div class="result-card">
-          <div class="result-head">
-            <h2 class="font-mincho" style="margin:0;font-size:16px;">一区切り</h2>
-            <span id="resultTitleTag" style="font-size:12px;color:#6d665a;">今日の最適10場面</span>
+          <div class="result-left">
+            <div class="result-head">
+              <h2 class="font-mincho result-title">一区切り</h2>
+              <span id="resultTitleTag" class="result-sub">今日の最適10場面</span>
+            </div>
+            <div class="result-kpis tabular">
+              <div class="kpi-box">
+                <div class="kpi-label">初回正解</div>
+                <div id="resScore" class="kpi-val font-mincho">0 / 10</div>
+              </div>
+              <div class="kpi-box kpi-box-matsu">
+                <div class="kpi-label">平均スピード</div>
+                <div id="resAvgRt" class="kpi-val font-mincho">--</div>
+              </div>
+              <div class="kpi-box kpi-box-red">
+                <div class="kpi-label">思い込みミス</div>
+                <div id="resHyperCount" class="kpi-val font-mincho">0回</div>
+              </div>
+            </div>
+            <div class="result-actions">
+              <button id="revengeBtn" type="button" class="btn-solid-red">誤答だけ解き直す</button>
+              <button id="nextStoryBtn" type="button" class="btn-matsu hidden">次の幕を読む</button>
+              <button id="replayBtn" type="button" class="btn-primary">次の10問へ</button>
+              <button id="resultHomeBtn" type="button" class="btn-outline-ink">一覧へ</button>
+            </div>
           </div>
-          <div class="result-kpis tabular">
-            <div class="kpi-box">
-              <div class="kpi-label">初回正答</div>
-              <div id="resScore" class="kpi-val font-mincho">0 / 10</div>
-            </div>
-            <div class="kpi-box kpi-box-matsu">
-              <div class="kpi-label">平均反応</div>
-              <div id="resAvgRt" class="kpi-val font-mincho">--</div>
-            </div>
-            <div class="kpi-box kpi-box-red">
-              <div class="kpi-label" style="color:var(--enji);">過信ミス</div>
-              <div id="resHyperCount" class="kpi-val font-mincho" style="color:var(--enji);">0回</div>
-            </div>
-          </div>
-          <div style="font-size:12px;font-weight:500;color:var(--ink-sub);">今回の語句・文法と次回推奨復習（SRS）</div>
-          <div id="resultSummaryList" class="result-list"></div>
-          <div class="result-actions">
-            <button id="revengeBtn" type="button" class="btn-solid-red flex-1">間違えた問題だけ解き直す</button>
-            <button id="nextStoryBtn" type="button" class="btn-story flex-1 hidden">次の幕を読む →</button>
-            <button id="replayBtn" type="button" class="btn-primary flex-1">別の10場面を解く</button>
-            <button id="resultHomeBtn" type="button" class="btn-outline-ink">一覧へ</button>
+          <div class="result-right">
+            <div class="result-list-head">今回のふり返りと次の復習目安</div>
+            <div id="resultSummaryList" class="result-list"></div>
           </div>
         </div>
       </div>
     </section>
   </div>
 
+  <!-- Leave Confirmation Modal -->
+  <div id="leaveModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 class="font-mincho modal-title">学習を中断しますか？</h3>
+      <p class="modal-desc">途中までの進捗は保存され、ホーム画面の「続きから再開」からいつでも戻れます。</p>
+      <div class="modal-actions">
+        <button id="leaveCancelBtn" type="button" class="btn-outline-ink">学習を続ける</button>
+        <button id="leaveConfirmBtn" type="button" class="btn-primary">中断して戻る</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Reset Modal -->
   <div id="resetModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3 class="font-mincho" style="margin:0 0 8px;font-size:16px;">学習記録を初期化しますか？</h3>
-      <p style="margin:0;font-size:12px;color:var(--ink-sub);line-height:1.6;">単語330語＋文法50問のSRS間隔・混同履歴・定着状況がすべて初期状態に戻ります。</p>
+      <h3 class="font-mincho modal-title">学習記録を初期化しますか？</h3>
+      <p class="modal-desc">単語330語＋文法50問の復習間隔・混同履歴・定着状況がすべて初期状態に戻ります。</p>
       <div class="modal-actions">
         <button id="resetCancelBtn" type="button" class="btn-outline-ink">やめる</button>
-        <button id="resetConfirmBtn" type="button" class="btn-solid-red" style="width:auto;">初期化する</button>
+        <button id="resetConfirmBtn" type="button" class="btn-solid-red">初期化する</button>
       </div>
     </div>
   </div>
@@ -335,50 +520,53 @@
   <!-- 108 Papers Science Modal -->
   <div id="scienceModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3 class="font-mincho" style="margin:0 0 6px;font-size:16px;">単語×文法 統合108論文ロジック</h3>
-      <p style="margin:0 0 10px;font-size:11.5px;color:var(--ink-muted);">同じ会話形式とSRS台帳の上で、語彙と文法をシームレスに往復できます。</p>
+      <h3 class="font-mincho modal-title">古文対話帖の学習設計</h3>
+      <p class="modal-desc">同じ会話形式と復習記録の上で、単語と文法をスムーズに往復できます。</p>
       <div class="sci-item">
-        <strong>1. 想起先行ゲート × 過補正（Testing Effect / Hypercorrection）</strong>
-        単語も文法も、まず4択を伏せて自力想起し「◎／△」で開きます。自信あり誤答は「過補正チャンス」として『選んだ識別 vs 正答の識別』を2カラム対比で表示します。
+        <strong>1. まず思い出す × 思い込み修正</strong>
+        単語も文法も、まず4択を隠して自力で思い出し「◎／△」で開きます。自信あり誤答は「記憶に刻むチャンス」として選んだ語と正解を並べて見比べられます。
       </div>
       <div class="sci-item">
         <strong>2. 文法専用の「弁別4択」と「識別の決め手」</strong>
         助動詞（る・らる／む／べし等）の複数意味や、まぎらわしい語（なむ・ぬ・なり・に・る/れ・せ/させ）を文脈付きセリフで出題し、直前の活用形・主語などの決め手で判別します。
       </div>
       <div class="sci-item">
-        <strong>3. 単語＋文法の横断交互配置（Interleaving / Transfer）</strong>
-        「単語7＋文法3 横断10場面」により、共通テスト本番と同じく語彙処理と文法識別を同時に切り替える負荷をかけられます。
+        <strong>3. 単語＋文法の横断ミックス</strong>
+        「単語7＋文法3」の交互出題により、共通テスト本番と同じく語彙処理と文法識別を同時に切り替える練習ができます。
       </div>
       <div class="sci-item">
-        <strong>4. 連続再学習 × 反応速度連動SRS（1・3・7・14日）</strong>
-        誤答やあやふや正解は2〜3場面後に自動で再登場し、3.5秒以内の即答＋高確信で間隔を伸ばします。
+        <strong>4. その場で再挑戦 × 反応スピード連動復習（1・3・7・14日）</strong>
+        誤答やあやふや正解は2〜3場面後に自動で再登場し、3.5秒以内の即答＋自信ありで復習間隔を伸ばします。
       </div>
       <div class="modal-actions">
-        <button id="scienceCloseBtn" type="button" class="btn-primary" style="width:auto;">閉じる</button>
+        <button id="scienceCloseBtn" type="button" class="btn-primary">閉じる</button>
       </div>
     </div>
   </div>
-  
+
   <!-- 10-Scene Continuous Story Chat Picker Modal -->
   <div id="storyPickerModal" class="modal-backdrop hidden">
     <div class="modal-card story-modal-card">
       <div class="story-modal-head">
         <div>
-          <h3 class="font-mincho" style="margin:0;font-size:16px;">10場面・チャット連続読み</h3>
-          <p id="storyPickerSub" style="margin:2px 0 0;font-size:11.5px;color:var(--ink-muted);">1幕6〜7対話をLINE風の連続会話で一気読み（読了 0 / 10幕）</p>
+          <h3 class="font-mincho modal-title">10場面・チャット連続読み</h3>
+          <p id="storyPickerSub" class="modal-sub">1幕6〜7対話を連続会話で一気読み（読了 0 / 10幕）</p>
         </div>
         <button id="storyPickerCloseBtn" type="button" class="hdr-pill-btn">閉じる</button>
       </div>
       <div class="story-style-bar">
-        <span style="font-size:11.5px;color:var(--ink-sub);font-weight:600;">出題表示</span>
+        <span class="story-style-label">出題表示</span>
         <div class="seg-group" id="storyStyleSelector">
-          <button type="button" data-sstyle="underline" class="seg-btn active">下線（意味を即答）</button>
-          <button type="button" data-sstyle="blank" class="seg-btn">空欄（古語・敬語を埋める）</button>
+          <button type="button" data-sstyle="underline" class="seg-btn active">下線（意味即答）</button>
+          <button type="button" data-sstyle="blank" class="seg-btn">空欄（古語・敬語）</button>
         </div>
       </div>
-      <div id="storySceneList" class="story-scene-list"></div>
+      <div class="story-scene-list-wrap">
+        <div id="storySceneList" class="story-scene-list"></div>
+      </div>
     </div>
   </div>
+
   <script src="./app.js"></script>
 </body>
 </html>

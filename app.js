@@ -84,6 +84,7 @@ const WORKS = {
     const STORAGE_PREF_KEY = 'kobun330_v108_unified_prefs';
     const STORAGE_RESUME_KEY = 'kobun330_v108_unified_resume';
     const STORAGE_STORY_DONE_KEY = 'kobun330_v108_story_done_v1';
+    const STORAGE_PAUSED_SESSION_KEY = 'kobun330_v108_paused_session_v1';
 
     const STORY_SCENES = [
       { id: 's01', no: 1, work: 'taketori', seal: '竹', title: '光る竹と五人の求婚者', sub: '竹取の翁・かぐや姫｜発見から難題の提示まで', wordIds: ['w006', 'w003', 'w004', 'w007', 'w073', 'w045'] },
@@ -109,7 +110,6 @@ const WORKS = {
     let storyDoneMap = {};
     let storyDisplayStyle = 'underline';
     let trapTimerId = null;
-    let storyAutoTimerId = null;
 
     let progress = {};
     let resumeMap = {};
@@ -131,6 +131,39 @@ const WORKS = {
     function keigoKindLabel(w) { return w.slot === 'keigo_sonkei' ? '尊敬語' : w.slot === 'keigo_kenjo' ? '謙譲語' : ''; }
     function keigoShortLabel(w) { return w.slot === 'keigo_sonkei' ? '敬・尊' : w.slot === 'keigo_kenjo' ? '敬・謙' : w.tier; }
     function gramKindLabel(g) { return g.kind === 'myerr' ? '自分の失点' : g.kind === 'aux' ? '助動詞' : g.kind === 'id' ? '識別' : '敬語・係り結び'; }
+
+    function cleanSceneText(scene, workTitle) {
+      if (!scene) return '';
+      let s = String(scene).replace(/^【[^】]+】\s*/, '').trim();
+      if (workTitle) {
+        const escaped = workTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        s = s.replace(new RegExp(`^『?${escaped}』?[：:・、\\s]+`), '');
+      }
+      return s;
+    }
+
+    function buildWordTranslation(w) {
+      const raw = (w && w.incoming) ? String(w.incoming).trim() : '';
+      if (!raw) return w ? `${w.word}（${w.meaning}）の場面` : '';
+      const parts = raw.split(/(?<=[。！？])/).map(s => s.trim()).filter(Boolean);
+      const metaRe = /(古語では|古語なら|どう言い表|どう表し|どう褒め|何と言った|何と語ろう|言葉はある|ふさわしい|語は何|言い表す言葉)/;
+      const kept = parts.filter(p => !metaRe.test(p));
+      let text = (kept.length > 0 ? kept[0] : parts[0]).replace(/[「」]/g, '').trim();
+      if (text.length < 18 && kept.length > 1 && (text.length + kept[1].length) <= 44) {
+        text += kept[1].replace(/[「」]/g, '').trim();
+      }
+      return text;
+    }
+
+    function cleanGrammarChoiceText(text) {
+      if (!text) return '';
+      let s = String(text).trim().replace(/^「/, '').replace(/」$/, '');
+      s = s
+        .replace(/(というお話|というお覚悟|とお考えなの|と誘っておられるの|という仮定|という変化の動詞|という意味|ということ)(ですね|ですよ|なのですね)?$/, '')
+        .replace(/(なのですね|のですね|ですね|ですよ)$/, '')
+        .replace(/[、。]$/, '');
+      return s.trim() || text;
+    }
 
     function defaultState() {
       return {
@@ -155,6 +188,55 @@ const WORKS = {
       try { localStorage.setItem(STORAGE_STORY_DONE_KEY, JSON.stringify(storyDoneMap)); } catch (e) {}
     }
 
+    function savePausedSession() {
+      if (!session) return;
+      const resumeIdx = session.answered ? session.index + 1 : session.index;
+      if (resumeIdx >= session.queue.length) {
+        clearPausedSession();
+        return;
+      }
+      const payload = {
+        mode: session.mode,
+        title: session.title,
+        returnView: session.returnView || 'home',
+        trackWorkId: session.trackWorkId || null,
+        trackEp: session.trackEp != null ? session.trackEp : null,
+        storySceneId: session.storyScene ? session.storyScene.id : null,
+        baseLen: session.baseLen,
+        index: resumeIdx,
+        trapRemSec: session.mode === 'trap' ? (session.trapRemSec || 180) : null,
+        queue: session.queue.map(q => ({ itemType: q.itemType, id: q.data.id, isRelearn: !!q.isRelearn })),
+        results: session.results.map(r => ({
+          itemType: r.itemType,
+          id: r.data.id,
+          isCorrect: r.isCorrect,
+          rtMs: r.rtMs,
+          conf: r.conf,
+          outcomeTag: r.outcomeTag,
+          nextDays: r.nextDays
+        })),
+        savedAt: Date.now()
+      };
+      try { localStorage.setItem(STORAGE_PAUSED_SESSION_KEY, JSON.stringify(payload)); } catch (e) {}
+    }
+
+    function loadPausedSession() {
+      try {
+        const raw = localStorage.getItem(STORAGE_PAUSED_SESSION_KEY);
+        if (!raw) return null;
+        const p = JSON.parse(raw);
+        if (!p || !Array.isArray(p.queue) || p.queue.length === 0) return null;
+        if (typeof p.index !== 'number' || p.index < 0 || p.index >= p.queue.length) return null;
+        return p;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function clearPausedSession() {
+      try { localStorage.removeItem(STORAGE_PAUSED_SESSION_KEY); } catch (e) {}
+    }
+
     const LEGACY_PROGRESS_KEY = 'kobun330_tier_v2_progress';
     const LEGACY_RESUME_KEY = 'kobun330_resume_v1';
     const LEGACY_FONT_KEY = 'kobun330_font_scale_v1';
@@ -171,7 +253,6 @@ const WORKS = {
           const p = JSON.parse(raw);
           if (p && typeof p === 'object') progress = p;
         } else {
-          // Migrate legacy v2 progress automatically on first launch
           const legacyRaw = localStorage.getItem(LEGACY_PROGRESS_KEY);
           if (legacyRaw) {
             const lp = JSON.parse(legacyRaw);
@@ -238,9 +319,17 @@ const WORKS = {
     function applyFontScale(scale) {
       prefs.fontScale = scale === 'large' ? 'large' : 'improved';
       document.body.dataset.fontScale = prefs.fontScale;
-      const btn = document.getElementById('fontScaleBtn');
-      if (btn) btn.textContent = prefs.fontScale === 'large' ? '文字：大' : '文字：標準';
+      document.querySelectorAll('#sheetFontSelector .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.font === prefs.fontScale);
+      });
       saveAll();
+    }
+
+    function hideToast() {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      clearTimeout(el._t);
+      el.classList.add('hidden');
     }
 
     function showToast(msg) {
@@ -248,7 +337,7 @@ const WORKS = {
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(el._t);
-      el._t = setTimeout(() => el.classList.add('hidden'), 2600);
+      el._t = setTimeout(() => el.classList.add('hidden'), 2400);
     }
 
     function shuffle(arr) {
@@ -312,18 +401,32 @@ const WORKS = {
       return { st, outcomeTag, nextDays, isFast };
     }
 
-    // ===== SMART DISTRACTOR ENGINE (WORDS) =====
+    // ===== SMART DISTRACTOR ENGINE (WITH SYNONYM TOKEN DEDUPLICATION) =====
+    function extractMeaningTokens(meaning) {
+      if (!meaning) return [];
+      return String(meaning)
+        .replace(/（[^）]*）/g, ' ')
+        .replace(/\([^)]*\)/g, ' ')
+        .split(/[・、,，／\/「」\s]+/)
+        .map(s => s.trim())
+        .filter(s => s.length >= 2);
+    }
+
     function pickSmartDistractors(targetWord) {
       const st = getState(targetWord.id);
       const picked = [];
       const usedIds = new Set([targetWord.id]);
       const usedMeanings = new Set([targetWord.meaning]);
+      const usedTokens = new Set(extractMeaningTokens(targetWord.meaning));
 
-      const tryAdd = (w) => {
+      const tryAdd = (w, strictTokens = true) => {
         if (!w || usedIds.has(w.id) || usedMeanings.has(w.meaning)) return false;
+        const tokens = extractMeaningTokens(w.meaning);
+        if (strictTokens && tokens.some(t => usedTokens.has(t))) return false;
         picked.push(w);
         usedIds.add(w.id);
         usedMeanings.add(w.meaning);
+        tokens.forEach(t => usedTokens.add(t));
         return true;
       };
 
@@ -331,37 +434,49 @@ const WORKS = {
       for (const cid of confusedIds) {
         if (picked.length >= 2) break;
         const cw = WORD_MAP[cid];
-        if (cw && (cw.slot === targetWord.slot || (isKeigo(targetWord) && isKeigo(cw)))) tryAdd(cw);
+        if (cw && (cw.slot === targetWord.slot || (isKeigo(targetWord) && isKeigo(cw)))) tryAdd(cw, true);
       }
 
       if (Array.isArray(targetWord.contrastIds)) {
         for (const cid of shuffle(targetWord.contrastIds)) {
           if (picked.length >= 2) break;
           const cw = WORD_MAP[cid];
-          if (cw && (cw.slot === targetWord.slot || (isKeigo(targetWord) && isKeigo(cw)))) tryAdd(cw);
+          if (cw && (cw.slot === targetWord.slot || (isKeigo(targetWord) && isKeigo(cw)))) tryAdd(cw, true);
         }
       }
 
       if (isKeigo(targetWord) && picked.length < 3) {
         const oppSlot = targetWord.slot === 'keigo_sonkei' ? 'keigo_kenjo' : 'keigo_sonkei';
         for (const ow of shuffle(WORD_BANK.filter(w => w.slot === oppSlot))) {
-          if (tryAdd(ow)) break;
+          if (tryAdd(ow, true)) break;
         }
       }
 
       for (const w of shuffle(WORD_BANK.filter(w => w.slot === targetWord.slot && w.tier === targetWord.tier))) {
         if (picked.length >= 3) break;
-        tryAdd(w);
+        tryAdd(w, true);
       }
       for (const w of shuffle(WORD_BANK.filter(w => w.slot === targetWord.slot))) {
         if (picked.length >= 3) break;
-        tryAdd(w);
+        tryAdd(w, true);
+      }
+      if (picked.length < 3) {
+        for (const w of shuffle(WORD_BANK.filter(w => w.slot === targetWord.slot))) {
+          if (picked.length >= 3) break;
+          tryAdd(w, false);
+        }
+      }
+      if (picked.length < 3) {
+        for (const w of shuffle(WORD_BANK)) {
+          if (picked.length >= 3) break;
+          tryAdd(w, false);
+        }
       }
       return picked.slice(0, 3);
     }
 
     function formatReadReply(w) {
-      return isKeigo(w) ? `「${w.meaning}」という意味ですね` : `「${w.meaning}」ということですね`;
+      return w.meaning;
     }
 
     function synthesizeWordTurn(targetWord, direction) {
@@ -373,7 +488,8 @@ const WORKS = {
         const spokenHtml = (targetWord.kobunSpoken && targetWord.kobunSpoken.includes('{hl}'))
           ? targetWord.kobunSpoken.replace('{hl}', `<span class="dlg-highlight">${form}</span>`)
           : targetWord.replyTemplate.replace('{form}', `<span class="dlg-highlight">${form}</span>`);
-        const promptText = `下線部「${targetWord.word}（${form}）」の意味を踏まえて返すなら`;
+        const wordDisplay = (form && form !== targetWord.word) ? `${targetWord.word}（${form}）` : targetWord.word;
+        const promptText = `下線部「${wordDisplay}」の意味は？`;
         const choices = shuffle([
           { wordObj: targetWord, text: formatReadReply(targetWord), isCorrect: true, reply: wk.okReadReply(targetWord) },
           ...distractors.map(d => ({ wordObj: d, text: formatReadReply(d), isCorrect: false, reply: wk.ngReadReply(d, targetWord) }))
@@ -396,7 +512,8 @@ const WORKS = {
       const choices = shuffle(g.choices.map(c => ({
         gramChoice: c,
         label: c.label,
-        text: c.text,
+        text: cleanGrammarChoiceText(c.text),
+        rawText: c.text,
         why: c.why,
         isCorrect: !!c.ok,
         reply: c.ok ? wk.okGramReply(g, c.label) : wk.ngGramReply(g, c.label, okChoice.label)
@@ -445,6 +562,7 @@ const WORKS = {
     }
 
     // ===== VIEW & DOMAIN MANAGEMENT =====
+    const appShell = document.getElementById('appShell');
     const homeView = document.getElementById('homeView');
     const episodeView = document.getElementById('episodeView');
     const chatView = document.getElementById('chatView');
@@ -456,7 +574,7 @@ const WORKS = {
       const total = pool.length;
       const green = pool.filter(x => getState(x.id).bucket === 'green').length;
       const dueCount = pool.filter(x => { const st = getState(x.id); return st.bucket === 'red' || isDueNow(st); }).length;
-      document.getElementById('headerGreenBadge').textContent = `済 ${total ? Math.round((green / total) * 100) : 0}%`;
+      document.getElementById('headerGreenBadge').textContent = `定着 ${total ? Math.round((green / total) * 100) : 0}%`;
       document.getElementById('headerDueBadge').textContent = `復習 ${dueCount}`;
     }
 
@@ -472,42 +590,88 @@ const WORKS = {
 
     function clearModeTimers() {
       if (trapTimerId) { clearInterval(trapTimerId); trapTimerId = null; }
-      if (storyAutoTimerId) { clearTimeout(storyAutoTimerId); storyAutoTimerId = null; }
+    }
+
+    function closeChatSettingsSheet() {
+      document.getElementById('chatSettingsSheet').classList.add('hidden');
+      document.getElementById('chatSettingsBackdrop').classList.add('hidden');
+      document.getElementById('chatSettingsBtn').setAttribute('aria-expanded', 'false');
+    }
+
+    function openChatSettingsSheet() {
+      syncModeControls();
+      document.getElementById('chatSettingsSheet').classList.remove('hidden');
+      document.getElementById('chatSettingsBackdrop').classList.remove('hidden');
+      document.getElementById('chatSettingsBtn').setAttribute('aria-expanded', 'true');
     }
 
     function switchView(view) {
-      if (view !== 'chat') clearModeTimers();
+      hideToast();
+      if (view !== 'chat') {
+        clearModeTimers();
+        closeChatSettingsSheet();
+      }
+      const isChat = view === 'chat';
+      document.body.classList.toggle('is-chat-active', isChat);
+      appShell.classList.toggle('is-chat-active', isChat);
       homeView.classList.toggle('hidden', view !== 'home');
       episodeView.classList.toggle('hidden', view !== 'episode');
-      chatView.classList.toggle('hidden', view !== 'chat');
+      chatView.classList.toggle('hidden', !isChat);
       resultView.classList.toggle('hidden', view !== 'result');
       domainTabs.classList.toggle('hidden', view !== 'home');
-      window.scrollTo(0, 0);
+
+      const showBack = (view === 'episode' || view === 'result');
+      document.getElementById('headerBackArrow').classList.toggle('hidden', !showBack);
+      document.getElementById('headerIcon').classList.toggle('hidden', showBack);
+      const hdrStats = document.getElementById('headerStats');
+      if (hdrStats) hdrStats.classList.toggle('hidden', view === 'result');
+
+      if (!isChat) window.scrollTo(0, 0);
       if (view === 'home') {
         document.getElementById('headerIcon').textContent = activeDomain === 'grammar' ? '文' : '古';
         document.getElementById('headerTitle').textContent = '古文対話帖';
-        document.getElementById('headerSub').textContent = `108論文準拠・単語${WORD_BANK.length}語＋共テ文法${GRAMMAR_BANK.length}問`;
+        document.getElementById('headerSub').textContent = `単語${WORD_BANK.length}＋文法${GRAMMAR_BANK.length}`;
         renderHome();
       }
       updateHeaderBadges();
     }
 
+    function dirShortLabel(d) {
+      return d === 'read' ? '古→現' : d === 'produce' ? '現→古' : '双方向';
+    }
+
     function syncModeControls() {
-      document.querySelectorAll('#dirSelector .seg-btn').forEach(btn => {
+      document.querySelectorAll('#dirSelector .seg-btn, #sheetDirSelector .seg-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.dir === prefs.dir);
       });
       ['toggleRecallGate', 'gToggleRecallGate'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) { el.classList.toggle('on', prefs.recallGate); el.textContent = `想起先行：${prefs.recallGate ? 'ON' : 'OFF'}`; }
+        if (el) {
+          el.classList.toggle('on', prefs.recallGate);
+          el.textContent = `まず思い出す：${prefs.recallGate ? 'ON' : 'OFF'}`;
+        }
       });
       ['toggleRelearn', 'gToggleRelearn'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) { el.classList.toggle('on', prefs.relearn); el.textContent = `誤答の即時再出題：${prefs.relearn ? 'ON' : 'OFF'}`; }
+        if (el) {
+          el.classList.toggle('on', prefs.relearn);
+          el.textContent = `すぐ再挑戦：${prefs.relearn ? 'ON' : 'OFF'}`;
+        }
       });
-      const qBtn = document.getElementById('chatDirQuickBtn');
-      if (qBtn) {
-        qBtn.textContent = prefs.dir === 'read' ? '古→現' : prefs.dir === 'produce' ? '現→古' : '双方向';
-      }
+      document.querySelectorAll('#sheetRecallSelector .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', (btn.dataset.recall === 'on') === prefs.recallGate);
+      });
+      document.querySelectorAll('#sheetFontSelector .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.font === prefs.fontScale);
+      });
+      document.querySelectorAll('#sheetStoryStyleSelector .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.sstyle === storyDisplayStyle);
+      });
+
+      const wSum = document.getElementById('wordsSettingsSummaryText');
+      if (wSum) wSum.textContent = `${dirShortLabel(prefs.dir)}・想起${prefs.recallGate ? 'ON' : 'OFF'}・再挑戦${prefs.relearn ? 'ON' : 'OFF'}`;
+      const gSum = document.getElementById('grammarSettingsSummaryText');
+      if (gSum) gSum.textContent = `想起${prefs.recallGate ? 'ON' : 'OFF'}・再挑戦${prefs.relearn ? 'ON' : 'OFF'}`;
     }
 
     function calcStats(pool) {
@@ -528,7 +692,22 @@ const WORKS = {
     function renderHome() {
       syncModeControls();
       document.getElementById('headerIcon').textContent = activeDomain === 'grammar' ? '文' : '古';
-      document.getElementById('simDayLabel').textContent = simDayOffset > 0 ? `仮想経過：+${simDayOffset}日目（SRS確認中）` : '学習記録は端末に保存';
+      document.getElementById('simDayLabel').textContent = simDayOffset > 0
+        ? `仮想経過：+${simDayOffset}日目（復習確認中）`
+        : '学習記録はこの端末に保存されます';
+
+      // Paused Session Resume Card
+      const paused = loadPausedSession();
+      const resumeCard = document.getElementById('resumeSessionCard');
+      if (paused) {
+        const doneN = Math.min(paused.results ? paused.results.length : paused.index, paused.baseLen || paused.queue.length);
+        const totalN = paused.baseLen || paused.queue.length;
+        document.getElementById('resumeSessionTitle').textContent = paused.title || '中断した学習';
+        document.getElementById('resumeSessionMeta').textContent = `${doneN} / ${totalN} 場面まで回答済`;
+        resumeCard.classList.remove('hidden');
+      } else {
+        resumeCard.classList.add('hidden');
+      }
 
       // Words stats
       const ws = calcStats(WORD_BANK);
@@ -542,6 +721,20 @@ const WORKS = {
       document.getElementById('statHyper').textContent = `${ws.totalHyper} 回`;
       document.getElementById('tabWordsCount').textContent = ws.dueToday > 0 ? `復${ws.dueToday}` : `${ws.total}語`;
 
+      const startDueBtn = document.getElementById('startDueBtn');
+      const wordsCtaGrid = document.getElementById('wordsCtaGrid');
+      const wordsDueDoneBadge = document.getElementById('wordsDueDoneBadge');
+      if (ws.dueToday === 0) {
+        startDueBtn.classList.add('hidden');
+        wordsCtaGrid.classList.add('is-single');
+        wordsDueDoneBadge.classList.remove('hidden');
+      } else {
+        startDueBtn.classList.remove('hidden');
+        wordsCtaGrid.classList.remove('is-single');
+        wordsDueDoneBadge.classList.add('hidden');
+        startDueBtn.textContent = `復習を片づける（${ws.dueToday}）`;
+      }
+
       // Grammar stats
       const gs = calcStats(GRAMMAR_BANK);
       document.getElementById('totalGrammarCount').textContent = gs.total;
@@ -554,6 +747,20 @@ const WORKS = {
       document.getElementById('gStatHyper').textContent = `${gs.totalHyper} 回`;
       document.getElementById('tabGrammarCount').textContent = gs.dueToday > 0 ? `復${gs.dueToday}` : `${gs.total}問`;
 
+      const startGramDueBtn = document.getElementById('startGrammarDueBtn');
+      const grammarCtaGrid = document.getElementById('grammarCtaGrid');
+      const grammarDueDoneBadge = document.getElementById('grammarDueDoneBadge');
+      if (gs.dueToday === 0) {
+        startGramDueBtn.classList.add('hidden');
+        grammarCtaGrid.classList.add('is-single');
+        grammarDueDoneBadge.classList.remove('hidden');
+      } else {
+        startGramDueBtn.classList.remove('hidden');
+        grammarCtaGrid.classList.remove('is-single');
+        grammarDueDoneBadge.classList.add('hidden');
+        startGramDueBtn.textContent = `復習を片づける（${gs.dueToday}）`;
+      }
+
       // Words: Tier cards
       const tierEl = document.getElementById('tierGrid');
       tierEl.innerHTML = TIER_META.map(tm => {
@@ -564,12 +771,12 @@ const WORKS = {
           <button type="button" data-tier="${tm.id}" class="tier-card ${tm.cls}">
             <div class="tier-head">
               <span class="tier-label font-mincho">${tm.label}</span>
-              <span class="tabular" style="font-size:11px;color:var(--ink-muted);">${items.length}語</span>
+              <span class="tier-count tabular">${items.length}語</span>
             </div>
             <div class="tier-desc">${tm.sub}</div>
             <div class="tier-stat tabular">
               <span>定着 ${g}/${items.length}</span>
-              ${d > 0 ? `<span style="color:var(--enji);">復習 ${d}</span>` : '<span style="color:var(--ink-faint);">解く ›</span>'}
+              ${d > 0 ? `<span class="tier-due">復習 ${d}</span>` : '<span class="tier-go">解く ›</span>'}
             </div>
           </button>
         `;
@@ -586,12 +793,12 @@ const WORKS = {
           <button type="button" data-keigo="${km.id}" class="tier-card ${km.cls}">
             <div class="tier-head">
               <span class="tier-label font-mincho">${km.label}</span>
-              <span class="tabular" style="font-size:11px;color:var(--ink-muted);">${items.length}語</span>
+              <span class="tier-count tabular">${items.length}語</span>
             </div>
             <div class="tier-desc">${km.sub}</div>
             <div class="tier-stat tabular">
               <span>定着 ${g}/${items.length}</span>
-              ${d > 0 ? `<span style="color:var(--enji);">復習 ${d}</span>` : '<span style="color:var(--ink-faint);">解く ›</span>'}
+              ${d > 0 ? `<span class="tier-due">復習 ${d}</span>` : '<span class="tier-go">解く ›</span>'}
             </div>
           </button>
         `;
@@ -632,16 +839,17 @@ const WORKS = {
         const items = GRAMMAR_BANK.filter(g => g.kind === cm.id);
         const ok = items.filter(g => getState(g.id).bucket === 'green').length;
         const due = items.filter(g => { const st = getState(g.id); return st.bucket === 'red' || isDueNow(st); }).length;
+        const descText = cm.id === 'myerr' ? '共テひっかけ問題・失点対策' : cm.sub;
         return `
           <button type="button" data-gcat="${cm.id}" class="tier-card ${cm.cls}">
             <div class="tier-head">
               <span class="tier-label font-mincho">${cm.label}</span>
-              <span class="tabular" style="font-size:11px;color:var(--ink-muted);">${items.length}問</span>
+              <span class="tier-count tabular">${items.length}問</span>
             </div>
-            <div class="tier-desc">${cm.sub}</div>
+            <div class="tier-desc">${descText}</div>
             <div class="tier-stat tabular">
               <span>定着 ${ok}/${items.length}</span>
-              ${due > 0 ? `<span style="color:var(--enji);">復習 ${due}</span>` : '<span style="color:var(--ink-faint);">解く ›</span>'}
+              ${due > 0 ? `<span class="tier-due">復習 ${due}</span>` : '<span class="tier-go">解く ›</span>'}
             </div>
           </button>
         `;
@@ -684,7 +892,7 @@ const WORKS = {
       document.getElementById('epWorkTitle').textContent = `『${wk.title}』`;
       document.getElementById('epWorkRelation').textContent = `${wk.relation}（収録 ${allWorkWords.length}語）`;
       document.getElementById('epResumeBtn').textContent = resumeInfo.hasProgress
-        ? (resumeInfo.nextIndex > 0 ? `第${resumeInfo.ep}話の続き（${resumeInfo.nextIndex + 1}/${resumeInfo.epLen}〜）` : `第${resumeInfo.ep}話から続ける`)
+        ? (resumeInfo.nextIndex > 0 ? `第${resumeInfo.ep}話の続き` : `第${resumeInfo.ep}話から続ける`)
         : `第${resumeInfo.ep}話から始める`;
 
       document.getElementById('headerIcon').textContent = wk.avatar;
@@ -695,7 +903,7 @@ const WORKS = {
       const epNums = Array.from(new Set(filteredWords.map(w => w.ep))).sort((a, b) => a - b);
       const epListEl = document.getElementById('episodeList');
       if (epNums.length === 0) {
-        epListEl.innerHTML = '<div style="font-size:12px;color:var(--ink-muted);padding:12px 0;">この条件に該当する語句はありません。</div>';
+        epListEl.innerHTML = '<div style="font-size:14px;color:var(--ink-muted);padding:12px 0;">この条件に該当する語句はありません。</div>';
       } else {
         epListEl.innerHTML = epNums.map(epNum => {
           const epWords = filteredWords.filter(w => w.ep === epNum);
@@ -712,7 +920,7 @@ const WORKS = {
             <div class="ep-card ${isResumeEp ? 'ep-card-current' : ''}">
               <div class="ep-card-head">
                 <div class="ep-card-title font-mincho">第${epNum}話${isResumeEp ? '<span class="resume-badge">続き</span>' : ''}</div>
-                <div class="tabular" style="font-size:12px;color:var(--ink-sub);">定着 ${g}/${epWords.length}${d > 0 ? `・<span style="color:var(--enji);">復${d}</span>` : ''}</div>
+                <div class="ep-card-stat tabular">定着 ${g}/${epWords.length}${d > 0 ? `・<span class="ep-card-due">復${d}</span>` : ''}</div>
               </div>
               <div class="ep-chips">${chips}</div>
               <button type="button" data-ep="${epNum}" data-resume-idx="${isResumeEp ? resumeInfo.nextIndex : 0}" class="ep-play-btn">${btnText}</button>
@@ -735,13 +943,13 @@ const WORKS = {
     }
     function startDueChat() {
       const pool = WORD_BANK.filter(w => { const st = getState(w.id); return st.bucket === 'red' || isDueNow(st); });
-      if (pool.length === 0) { showToast('現在、単語の期限到来・要復習はありません。'); return; }
-      beginSession({ title: '単語：期限到来・要復習の回収', returnView: 'home', replayFn: () => startDueChat(), queue: wrapWordItems(shuffle(pool).slice(0, 15)) });
+      if (pool.length === 0) { showToast('今日の復習は完了しています'); return; }
+      beginSession({ title: '単語の復習', returnView: 'home', replayFn: () => startDueChat(), queue: wrapWordItems(shuffle(pool).slice(0, 15)) });
     }
     function startTierChat(tier) {
       const items = WORD_BANK.filter(w => w.tier === tier && !isKeigo(w));
       const label = TIER_META.find(t => t.id === tier)?.label || `重要度 ${tier}`;
-      beginSession({ title: `${label}・一般語（10場面）`, returnView: 'home', replayFn: () => startTierChat(tier), queue: wrapWordItems(buildOptimalQueue(items, 10)) });
+      beginSession({ title: `${label}・一般語`, returnView: 'home', replayFn: () => startTierChat(tier), queue: wrapWordItems(buildOptimalQueue(items, 10)) });
     }
     function startKeigoChat(mode) {
       const items = mode === 'all' ? WORD_BANK.filter(w => isKeigo(w)) : WORD_BANK.filter(w => w.slot === mode);
@@ -773,17 +981,17 @@ const WORKS = {
     }
     function startGrammarDueChat() {
       const pool = GRAMMAR_BANK.filter(g => { const st = getState(g.id); return st.bucket === 'red' || isDueNow(st); });
-      if (pool.length === 0) { showToast('現在、文法の期限到来・要復習はありません。'); return; }
-      beginSession({ title: '文法：期限到来・要復習の回収', returnView: 'home', replayFn: () => startGrammarDueChat(), queue: wrapGrammarItems(shuffle(pool).slice(0, 15)) });
+      if (pool.length === 0) { showToast('文法の復習は完了しています'); return; }
+      beginSession({ title: '文法の復習', returnView: 'home', replayFn: () => startGrammarDueChat(), queue: wrapGrammarItems(shuffle(pool).slice(0, 15)) });
     }
     function startGrammarCatChat(catId) {
       const items = GRAMMAR_BANK.filter(g => g.kind === catId);
       const label = GRAMMAR_CAT_META.find(c => c.id === catId)?.label || '文法';
-      beginSession({ title: `${label}（${Math.min(10, items.length)}場面）`, returnView: 'home', replayFn: () => startGrammarCatChat(catId), queue: wrapGrammarItems(buildOptimalQueue(items, 10)) });
+      beginSession({ title: `${label}`, returnView: 'home', replayFn: () => startGrammarCatChat(catId), queue: wrapGrammarItems(buildOptimalQueue(items, 10)) });
     }
     function startGrammarTopicChat(topic) {
       const items = GRAMMAR_BANK.filter(g => g.topic === topic);
-      beginSession({ title: `文法：${topic}（${items.length}場面）`, returnView: 'home', replayFn: () => startGrammarTopicChat(topic), queue: wrapGrammarItems(shuffle(items)) });
+      beginSession({ title: `文法：${topic}`, returnView: 'home', replayFn: () => startGrammarTopicChat(topic), queue: wrapGrammarItems(shuffle(items)) });
     }
 
     // Cross-Domain Common Test Mix (7 Words + 3 Grammar Interleaved)
@@ -791,18 +999,18 @@ const WORKS = {
       const wItems = wrapWordItems(buildOptimalQueue(WORD_BANK, 7));
       const gItems = wrapGrammarItems(buildOptimalQueue(GRAMMAR_BANK, 3));
       const combined = shuffle([...wItems, ...gItems]);
-      beginSession({ title: '単語7＋文法3 横断10場面（共テ本番ミックス）', returnView: 'home', replayFn: () => startCrossMixChat(), queue: combined });
+      beginSession({ title: '横断ミックス（単語7＋文法3）', returnView: 'home', replayFn: () => startCrossMixChat(), queue: combined });
     }
 
     function startRevengeMixed(missedResults) {
       const queue = missedResults.map(r => ({ itemType: r.itemType, data: r.data, isRelearn: false }));
-      beginSession({ title: '間違えた問題の復習', returnView: 'home', replayFn: () => startRevengeMixed(missedResults), queue: shuffle(queue) });
+      beginSession({ title: '誤答の解き直し', returnView: 'home', replayFn: () => startRevengeMixed(missedResults), queue: shuffle(queue) });
     }
 
-    // ===== NEW MODE 1: 10-SCENE CONTINUOUS LINE-STYLE STORY CHAT =====
+    // ===== 10-SCENE CONTINUOUS STORY CHAT =====
     function renderStoryPicker() {
       const doneCount = STORY_SCENES.filter(s => storyDoneMap[s.id]).length;
-      document.getElementById('storyPickerSub').textContent = `1幕6〜7対話をLINE風の連続会話で一気読み（読了 ${doneCount} / ${STORY_SCENES.length}幕）`;
+      document.getElementById('storyPickerSub').textContent = `1幕6〜7対話を連続会話で一気読み（読了 ${doneCount} / ${STORY_SCENES.length}幕）`;
       document.querySelectorAll('#storyStyleSelector .seg-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.sstyle === storyDisplayStyle);
       });
@@ -820,7 +1028,7 @@ const WORKS = {
               </div>
               <div class="story-item-sub">${s.sub}（${s.wordIds.length}対話）</div>
             </div>
-            <span style="font-size:12px;color:var(--ink-muted);flex-shrink:0;">▶</span>
+            <span style="font-size:14px;color:var(--ink-muted);flex-shrink:0;">›</span>
           </button>
         `;
       }).join('');
@@ -844,14 +1052,14 @@ const WORKS = {
       beginSession({
         mode: 'story',
         storyScene: sc,
-        title: `第${sc.no}幕｜${sc.title}（連続読み）`,
+        title: `第${sc.no}幕｜${sc.title}`,
         returnView: 'home',
         replayFn: () => startStoryChat(sc.id),
         queue: wrapWordItems(words)
       });
     }
 
-    // ===== NEW MODE 2: COMMON TEST TRAP 10 QUESTIONS (3-MIN TIMED MIX) =====
+    // ===== COMMON TEST TRAP 10 QUESTIONS (3-MIN TIMED MIX) =====
     function getPolysemousTrapWords() {
       const curated = WORD_BANK.filter(w => TRAP_WORD_SET.has(w.word));
       if (curated.length >= 50) return curated.slice(0, 50);
@@ -870,7 +1078,7 @@ const WORKS = {
         trapDurationSec: 180,
         trapRemSec: 180,
         trapStartMs: Date.now(),
-        title: '共テ罠10問・3分テスト（多義語×識別）',
+        title: '共テ罠3分テスト',
         returnView: 'home',
         replayFn: () => startTrapTest(),
         queue: combined
@@ -884,10 +1092,46 @@ const WORKS = {
         trapDurationSec: 180,
         trapRemSec: 180,
         trapStartMs: Date.now(),
-        title: '自分の失点専用・罠10問（青パック＋過去問）',
+        title: '自分の失点専用・10問',
         returnView: 'home',
         replayFn: () => startPersonalWeakTest(),
         queue: wrapGrammarItems(shuffle(myItems))
+      });
+    }
+
+    function resumePausedSession() {
+      const p = loadPausedSession();
+      if (!p) { showToast('再開できる学習がありません'); renderHome(); return; }
+      const reconstructedQueue = p.queue.map(q => {
+        const data = q.itemType === 'grammar' ? GRAMMAR_MAP[q.id] : WORD_MAP[q.id];
+        return data ? { itemType: q.itemType, data, isRelearn: !!q.isRelearn } : null;
+      }).filter(Boolean);
+      if (reconstructedQueue.length === 0 || p.index >= reconstructedQueue.length) {
+        clearPausedSession();
+        renderHome();
+        return;
+      }
+      const reconstructedResults = (p.results || []).map(r => {
+        const data = r.itemType === 'grammar' ? GRAMMAR_MAP[r.id] : WORD_MAP[r.id];
+        return data ? { ...r, data } : null;
+      }).filter(Boolean);
+      const sc = p.storySceneId ? STORY_SCENES.find(s => s.id === p.storySceneId) : null;
+      clearPausedSession();
+      beginSession({
+        mode: p.mode || 'standard',
+        title: p.title || '再開セッション',
+        returnView: p.returnView || 'home',
+        trackWorkId: p.trackWorkId || null,
+        trackEp: p.trackEp != null ? p.trackEp : null,
+        storyScene: sc || null,
+        baseLen: p.baseLen || reconstructedQueue.filter(q => !q.isRelearn).length || reconstructedQueue.length,
+        trapDurationSec: p.mode === 'trap' ? (p.trapRemSec || 180) : undefined,
+        trapRemSec: p.mode === 'trap' ? (p.trapRemSec || 180) : undefined,
+        trapStartMs: p.mode === 'trap' ? Date.now() : undefined,
+        startIndex: p.index,
+        initialResults: reconstructedResults,
+        replayFn: () => startOptimalChat(),
+        queue: reconstructedQueue
       });
     }
 
@@ -896,47 +1140,81 @@ const WORKS = {
       return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
     }
 
+    function scrollStoryToBottom() {
+      const wrap = document.getElementById('chatScrollWrap');
+      const msgs = document.getElementById('chatMessages');
+      requestAnimationFrame(() => {
+        if (wrap) wrap.scrollTop = wrap.scrollHeight;
+        if (msgs) msgs.scrollTop = msgs.scrollHeight;
+      });
+    }
+
+    function resetStudyScroll() {
+      const wrap = document.getElementById('chatScrollWrap');
+      const msgs = document.getElementById('chatMessages');
+      const exp = document.getElementById('expContainer');
+      if (wrap) wrap.scrollTop = 0;
+      if (msgs) msgs.scrollTop = 0;
+      if (exp) exp.scrollTop = 0;
+    }
+
+    function appendMessageHtml(html) {
+      const container = document.getElementById('chatMessages');
+      const div = document.createElement('div');
+      div.innerHTML = html.trim();
+      if (div.firstElementChild) container.appendChild(div.firstElementChild);
+      scrollStoryToBottom();
+    }
+
     function beginSession(cfg) {
+      hideToast();
       clearModeTimers();
       session = {
         mode: 'standard',
         ...cfg,
-        baseLen: cfg.queue.length,
+        baseLen: cfg.baseLen || cfg.queue.length,
         index: cfg.startIndex || 0,
         answered: false,
         gateOpen: false,
+        transitionLock: false,
         chosenConf: 'neutral',
         turnStartMs: 0,
         currentTurn: null,
-        results: []
+        results: Array.isArray(cfg.initialResults) ? cfg.initialResults : []
       };
       document.getElementById('chatMessages').innerHTML = '';
+      document.getElementById('expContainer').innerHTML = '';
+      document.getElementById('expContainer').classList.add('hidden');
+      const chatBody = document.getElementById('chatBody');
+      chatBody.classList.remove('has-exp');
+      chatBody.classList.toggle('is-story', session.mode === 'story');
+
       const timerPill = document.getElementById('trapTimerPill');
-      const styleBtn = document.getElementById('storyStyleToggleBtn');
       timerPill.classList.toggle('hidden', session.mode !== 'trap');
-      styleBtn.classList.toggle('hidden', session.mode !== 'story');
+
       if (session.mode === 'story' && session.storyScene) {
         const sc = session.storyScene;
         const wk = WORKS[sc.work] || WORKS.taketori;
-        styleBtn.textContent = storyDisplayStyle === 'blank' ? '表示：空欄' : '表示：下線';
         appendMessageHtml(`
           <div class="story-opening font-mincho">
-            <div class="story-opening-kicker">10場面・チャット連続読み　第${sc.no}幕 / 全10幕</div>
+            <div class="story-opening-kicker">10場面・連続読み　第${sc.no}幕 / 全10幕</div>
             <div class="story-opening-title">『${wk.title}』${sc.title}</div>
             <div class="story-opening-sub">${sc.sub}（全${sc.wordIds.length}対話）</div>
           </div>
         `);
       }
+
       if (session.mode === 'trap') {
-        session.trapEndMs = Date.now() + (session.trapDurationSec || 180) * 1000;
+        const dur = session.trapDurationSec || 180;
+        session.trapEndMs = Date.now() + dur * 1000;
         timerPill.className = 'trap-timer-pill tabular';
-        timerPill.textContent = `残り ${formatMinSec(session.trapDurationSec || 180)}`;
+        timerPill.textContent = `残り ${formatMinSec(dur)}`;
         trapTimerId = setInterval(() => {
           if (!session || session.mode !== 'trap') { clearModeTimers(); return; }
           const rem = Math.max(0, Math.ceil((session.trapEndMs - Date.now()) / 1000));
           session.trapRemSec = rem;
           timerPill.textContent = `残り ${formatMinSec(rem)}`;
-          timerPill.className = 'trap-timer-pill tabular' + (rem <= 15 ? ' danger' : (rem <= 45 ? ' warn' : ''));
+          timerPill.className = 'trap-timer-pill tabular' + (rem <= 15 ? ' danger' : '');
           if (rem <= 0) {
             clearModeTimers();
             showToast('3分終了！結果を集計します');
@@ -944,17 +1222,10 @@ const WORKS = {
           }
         }, 500);
       }
+
       syncModeControls();
       switchView('chat');
       renderCurrentTurn();
-    }
-
-    function appendMessageHtml(html) {
-      const container = document.getElementById('chatMessages');
-      const div = document.createElement('div');
-      div.innerHTML = html.trim();
-      container.appendChild(div.firstElementChild);
-      container.scrollTop = container.scrollHeight;
     }
 
     function resolveWordDirection(index, isRelearn) {
@@ -963,7 +1234,21 @@ const WORKS = {
       return (index % 2 === 0) ? (isRelearn ? 'produce' : 'read') : (isRelearn ? 'read' : 'produce');
     }
 
+    function updateStudyProgressBar() {
+      if (!session) return;
+      const item = session.queue[session.index];
+      const isRelearn = !!(item && item.isRelearn);
+      const total = Math.max(1, session.baseLen);
+      // Fixed denominator: count original questions answered + 1 for current original question
+      const basePos = isRelearn
+        ? Math.max(1, Math.min(session.results.length, total))
+        : Math.min(session.results.length + (session.answered ? 0 : 1), total);
+      document.getElementById('chatTurnBadge').textContent = `${basePos} / ${total}`;
+      document.getElementById('chatProgressFill').style.width = `${Math.round((basePos / total) * 100)}%`;
+    }
+
     function renderCurrentTurn() {
+      if (!session) return;
       if (session.index >= session.queue.length) { showResults(); return; }
       const item = session.queue[session.index];
       const isGram = item.itemType === 'grammar';
@@ -978,6 +1263,12 @@ const WORKS = {
       session.chosenConf = 'neutral';
       session.turnStartMs = performance.now();
 
+      // Clear previous explanation state
+      const expEl = document.getElementById('expContainer');
+      expEl.innerHTML = '';
+      expEl.classList.add('hidden');
+      document.getElementById('chatBody').classList.remove('has-exp');
+
       if (isGram) {
         session.currentTurn = synthesizeGrammarTurn(d);
       } else if (isStory) {
@@ -989,21 +1280,19 @@ const WORKS = {
         session.currentTurn = synthesizeWordTurn(d, resolveWordDirection(session.index, item.isRelearn));
       }
 
-      document.getElementById('chatDirQuickBtn').classList.toggle('hidden', isGram || isStory || isTrap);
-      document.getElementById('headerIcon').textContent = isTrap ? '罠' : (isStory && session.storyScene ? session.storyScene.seal : (isGram ? '文' : wk.avatar));
-      document.getElementById('headerTitle').textContent = isTrap
-        ? '共テ罠10問・3分テスト'
-        : (isStory && session.storyScene ? `第${session.storyScene.no}幕｜${session.storyScene.title}` : (isGram ? `文法｜${d.topic}` : `『${wk.title}』`));
-      document.getElementById('headerSub').textContent = isTrap
-        ? (isGram ? `識別罠：${d.topic}（${gramKindLabel(d)}）` : `多義語罠：${d.word}（重要度${d.tier}）`)
-        : (isStory
-          ? `連続読み（${storyDisplayStyle === 'blank' ? '空欄補充' : '下線読解'}）・${wk.title}`
-          : (isGram ? `${gramKindLabel(d)}・重要度${d.tier}・${wk.title}` : `${isKeigo(d) ? keigoKindLabel(d) + '・' : ''}重要度${d.tier}・第${d.ep}話`));
-      document.getElementById('chatRelationBanner').textContent = isTrap
-        ? (isGram ? `【文法識別】${d.topic}・${wk.title}` : `【多義語罠】${wk.title}・${d.speaker}`)
-        : `${wk.title}　${wk.relation}`;
-      document.getElementById('chatTurnBadge').textContent = `${session.index + 1} / ${session.queue.length}`;
+      document.getElementById('sheetDirGroup').classList.toggle('hidden', isGram || isStory || isTrap);
+      document.getElementById('sheetRecallGroup').classList.toggle('hidden', isStory || isTrap);
+      document.getElementById('sheetStoryStyleGroup').classList.toggle('hidden', !isStory);
 
+      const modeLbl = isTrap
+        ? (isGram ? `文法罠・${d.topic}` : `多義語罠・${wk.title}`)
+        : (isStory && session.storyScene
+          ? `第${session.storyScene.no}幕・${wk.title}`
+          : (isGram ? `文法・${d.topic}` : `${wk.title}・重要度${d.tier}`));
+      document.getElementById('chatModeLabel').textContent = modeLbl;
+      updateStudyProgressBar();
+
+      // Story Mode (Continuous Conversation — full clean scene text, no .slice(0,26), no duplicate hint)
       if (isStory) {
         const blankId = `storyBlank_${session.index}`;
         const form = d.form || d.word;
@@ -1014,89 +1303,97 @@ const WORKS = {
         const bubbleHtml = spokenRaw.replace('{hl}', markerHtml);
         const speakerInitial = (d.speaker || '古').charAt(0);
         const keigoTag = isKeigo(d) ? `<span class="dir-pill gram">${keigoKindLabel(d)}</span>` : '';
+        const cleanScene = cleanSceneText(d.scene, wk.title);
         appendMessageHtml(`
           <div class="line-row">
             <div class="line-avatar font-mincho">${speakerInitial}</div>
             <div class="line-col">
               <div class="line-name">
                 <strong>${d.speaker}</strong>
-                <span>${d.scene.replace(/^【[^】]+】/, '').slice(0, 26)}…</span>
+                <span>${cleanScene}</span>
                 ${keigoTag}
               </div>
               <div class="line-bubble font-mincho">「${bubbleHtml}」</div>
-              <div class="line-context-hint">${storyDisplayStyle === 'blank' ? `空欄に当てはまる表現（意味：${d.meaning}）` : `下線部「${form}」の文脈に合う意味をタップ`}</div>
             </div>
           </div>
         `);
-        document.getElementById('replyBucketTag').textContent = `対話 ${session.index + 1}/${session.queue.length}`;
-        document.getElementById('replyBucketTag').style.color = '#2b4459';
+        const tag = document.getElementById('replyBucketTag');
+        tag.textContent = `対話 ${session.index + 1}/${session.queue.length}`;
+        tag.style.color = 'var(--ai)';
         document.getElementById('replyGuideText').textContent = storyDisplayStyle === 'blank'
-          ? '空欄に入る古語・敬語をタップして会話をつなぐ（1〜4キー）'
-          : '下線部の意味をタップして会話をつなぐ（1〜4キー）';
+          ? `空欄に合う古語をタップ（意味：${d.meaning.split('・')[0]}）`
+          : `下線部「${form}」の意味をタップ`;
         document.getElementById('nextTurnWrap').classList.add('hidden');
         document.getElementById('recallGate').classList.add('hidden');
         renderChoicesGrid();
         return;
       }
 
-      appendMessageHtml(`
-        <div class="scene-banner font-mincho">
-          <span>${d.scene}</span>
-          ${item.isRelearn ? '<span class="relearn-pill">連続再学習・再挑戦</span>' : ''}
-        </div>
-      `);
+      // Standard / Grammar / Trap Modes: 1-Question Self-Contained Stage
+      const container = document.getElementById('chatMessages');
+      container.innerHTML = '';
 
       const pillHtml = isGram
-        ? `<span class="dir-pill gram">文法：${gramKindLabel(d)}</span>`
-        : `<span class="dir-pill">${session.currentTurn.direction === 'read' ? '単語・共テ読解（古→現）' : '単語・産出（現→古）'}</span>`;
+        ? `<span class="dir-pill gram">${gramKindLabel(d)}</span>`
+        : `<span class="dir-pill">${isKeigo(d) ? keigoKindLabel(d) + '・' : ''}${session.currentTurn.direction === 'read' ? '古→現' : '現→古'}</span>`;
 
-      const speakerMeta = isGram
-        ? `（${wk.title}・${d.topic}／重要度${d.tier}）`
-        : `（${wk.title}・${isKeigo(d) ? keigoKindLabel(d) + '／' : ''}重要度${d.tier}）`;
+      const relearnHtml = item.isRelearn ? '<span class="relearn-pill">再挑戦</span>' : '';
+      const cleanScene = cleanSceneText(d.scene, wk.title);
 
-      appendMessageHtml(`
-        <div>
-          <div class="dlg-speaker">
-            ${d.speaker} <span style="color:#9b9385;">${speakerMeta}</span> ${pillHtml}
+      const stage = document.createElement('div');
+      stage.id = 'turnStage';
+      stage.className = 'turn-stage';
+      stage.innerHTML = `
+        <article class="question-card ${isGram ? 'is-gram' : ''}">
+          <div class="q-meta-row">
+            <span class="q-speaker">${d.speaker}</span>
+            <div class="q-speaker-group">
+              ${relearnHtml}
+              ${pillHtml}
+            </div>
           </div>
-          <div class="dlg-box font-mincho ${isGram ? 'gram' : ''}">「${session.currentTurn.spokenHtml}」</div>
+          ${cleanScene ? `<div class="scene-context">${cleanScene}</div>` : ''}
+          <div class="dlg-box font-mincho">「${session.currentTurn.spokenHtml}」</div>
           <div class="dlg-prompt">${session.currentTurn.promptText}</div>
-        </div>
-      `);
+        </article>
+      `;
+      container.appendChild(stage);
+      resetStudyScroll();
 
       const st = getState(d.id);
       const tag = document.getElementById('replyBucketTag');
-      if (item.isRelearn) { tag.textContent = 'この場で回収'; tag.style.color = 'var(--enji)'; }
+      if (item.isRelearn) { tag.textContent = '弱点復習'; tag.style.color = 'var(--enji)'; }
       else if (st.bucket === 'red') { tag.textContent = '要復習'; tag.style.color = 'var(--enji)'; }
-      else if (isDueNow(st)) { tag.textContent = '間隔復習・期限到来'; tag.style.color = 'var(--kuchi)'; }
-      else if (st.bucket === 'green') { tag.textContent = `定着済（間隔${SRS_INTERVAL_DAYS[st.stage]}日）`; tag.style.color = 'var(--matsu)'; }
-      else { tag.textContent = st.attempts === 0 ? '初見' : `定着途中（段階${st.stage}/5）`; tag.style.color = 'var(--ink-muted)'; }
+      else if (isDueNow(st)) { tag.textContent = '復習期限'; tag.style.color = 'var(--kuchi)'; }
+      else if (st.bucket === 'green') { tag.textContent = `定着済（${SRS_INTERVAL_DAYS[st.stage]}日）`; tag.style.color = 'var(--matsu)'; }
+      else { tag.textContent = st.attempts === 0 ? '初見' : `段階 ${st.stage}/5`; tag.style.color = 'var(--ink-muted)'; }
 
       document.getElementById('nextTurnWrap').classList.add('hidden');
       const recallGateEl = document.getElementById('recallGate');
       const grid = document.getElementById('choicesGrid');
 
       if (useRecallGate) {
-        document.getElementById('replyGuideText').textContent = '想起先行：頭の中で浮かべてからタップ（Z / X）';
-        document.getElementById('recallPromptTitle').textContent = isGram
-          ? `下線部「${d.hl}」の文法上の意味・識別を頭の中で思い浮かべてください`
+        document.getElementById('replyGuideText').textContent = isGram
+          ? '識別の答えを頭に浮かべてからタップ'
           : (session.currentTurn.direction === 'read'
-            ? `「${d.word}」の現代語訳を頭の中で思い浮かべてください`
-            : `場面に合う古文表現を頭の中で思い浮かべてください`);
+            ? '意味を頭に浮かべてからタップ'
+            : '古文表現を頭に浮かべてからタップ');
         recallGateEl.classList.remove('hidden');
         grid.classList.add('hidden');
       } else {
+        document.getElementById('replyGuideText').textContent = '当てはまる選択肢をタップ';
         recallGateEl.classList.add('hidden');
         renderChoicesGrid();
       }
     }
 
     function openChoicesWithConfidence(conf) {
-      if (!session || session.answered || session.gateOpen) return;
+      if (!session || session.answered || session.gateOpen || session.transitionLock) return;
       session.gateOpen = true;
       session.chosenConf = conf;
+      session.turnStartMs = performance.now();
       document.getElementById('recallGate').classList.add('hidden');
-      document.getElementById('replyGuideText').textContent = `返答を選ぶ（1〜4キー対応・確信：${conf === 'high' ? '◎あり' : '△あやふや'}）`;
+      document.getElementById('replyGuideText').textContent = `選択肢をタップ（${conf === 'high' ? '◎ 浮かんだ' : '△ あやふや'}）`;
       renderChoicesGrid();
     }
 
@@ -1104,10 +1401,11 @@ const WORKS = {
       const grid = document.getElementById('choicesGrid');
       const kanjiNum = ['一', '二', '三', '四'];
       const isGram = session.currentTurn.itemType === 'grammar';
+      grid.classList.toggle('is-grammar', isGram);
       grid.innerHTML = session.currentTurn.choices.map((c, idx) => `
         <button type="button" data-idx="${idx}" class="choice-btn font-mincho">
           <span class="choice-num">${kanjiNum[idx]}</span>
-          <span>${isGram ? `<span class="choice-gram-tag">${c.label}</span>` : ''}${c.text}</span>
+          <span class="choice-body">${isGram ? `<span class="choice-gram-tag">${c.label}</span>` : ''}${c.text}</span>
         </button>
       `).join('');
       grid.classList.remove('hidden');
@@ -1117,7 +1415,9 @@ const WORKS = {
     }
 
     function handleReply(idx) {
-      if (!session || session.answered) return;
+      if (!session || session.answered || session.transitionLock) return;
+      const chosen = session.currentTurn && session.currentTurn.choices[idx];
+      if (!chosen) return;
       session.answered = true;
 
       const rtMs = Math.max(200, Math.round(performance.now() - session.turnStartMs));
@@ -1125,7 +1425,6 @@ const WORKS = {
       const item = session.queue[session.index];
       const isGram = item.itemType === 'grammar';
       const d = item.data;
-      const chosen = session.currentTurn.choices[idx];
       const correctChoice = session.currentTurn.choices.find(c => c.isCorrect);
       const isCorrect = chosen.isCorrect;
 
@@ -1136,16 +1435,14 @@ const WORKS = {
         session.results.push({ itemType: item.itemType, data: d, isCorrect, rtMs, conf: session.chosenConf, outcomeTag, nextDays });
       }
 
-      let scheduledRelearn = false;
       if (session.mode === 'standard' && prefs.relearn && (!isCorrect || outcomeTag === 'lucky')) {
         const alreadyAhead = session.queue.slice(session.index + 1).some(q => q.data.id === d.id);
         if (!alreadyAhead) {
           const insertPos = Math.min(session.index + 3, session.queue.length);
           session.queue.splice(insertPos, 0, { itemType: item.itemType, data: d, isRelearn: true });
-          scheduledRelearn = true;
-          document.getElementById('chatTurnBadge').textContent = `${session.index + 1} / ${session.queue.length}`;
         }
       }
+      updateStudyProgressBar();
 
       if (!isGram && !item.isRelearn && session.trackWorkId && session.trackEp != null) {
         const nextIdx = session.index + 1;
@@ -1161,22 +1458,13 @@ const WORKS = {
       }
       updateHeaderBadges();
 
-      document.querySelectorAll('#choicesGrid .choice-btn').forEach((btn, i) => {
-        btn.disabled = true;
-        const c = session.currentTurn.choices[i];
-        if (c.isCorrect) {
-          btn.style.backgroundColor = '#eaf1ed';
-          btn.style.borderColor = '#345e49';
-          btn.style.color = '#1d3b2d';
-        } else if (i === idx && !c.isCorrect) {
-          btn.style.backgroundColor = '#f7ecec';
-          btn.style.borderColor = '#963232';
-          btn.style.color = '#6f2020';
-        } else {
-          btn.style.opacity = '0.45';
-        }
-      });
+      document.getElementById('choicesGrid').classList.add('hidden');
+      document.getElementById('recallGate').classList.add('hidden');
 
+      const isLast = session.index + 1 >= session.queue.length;
+      const nextBtnLabel = document.getElementById('nextTurnBtnLabel');
+
+      // Story Mode Feedback (Manual advance, zero forced timer)
       if (session.mode === 'story') {
         const blankEl = document.getElementById(`storyBlank_${session.index}`);
         if (blankEl) {
@@ -1190,124 +1478,167 @@ const WORKS = {
           </div>
         `);
         const fbHtml = isCorrect
-          ? `<div class="line-mini-fb ok">✓ <strong>${d.word}</strong>＝${d.meaning}　<span style="opacity:0.8;">${d.tip}</span></div>`
-          : `<div class="line-mini-fb ng">✗ 正答：<strong>${d.word}</strong>（${d.meaning}）｜選んだ語：${chosen.wordObj.word}（${chosen.wordObj.meaning}）<br><span>${d.tip}</span></div>`;
+          ? `<div class="line-mini-fb ok">正解：<strong>${d.word}</strong>＝${d.meaning}<br><span style="color:var(--ink-sub);">${d.tip}</span></div>`
+          : `<div class="line-mini-fb ng">不正解：正解は <strong>${d.word}</strong>（${d.meaning}）／選択：${chosen.wordObj.word}<br><span style="color:var(--ink-sub);">${d.tip}</span></div>`;
         appendMessageHtml(fbHtml);
 
-        const isLast = session.index + 1 >= session.queue.length;
         if (isLast && session.storyScene) {
           storyDoneMap[session.storyScene.id] = true;
           saveAll();
         }
-        if (isCorrect) {
-          document.getElementById('nextTurnBtn').textContent = isLast ? '一話読了・結果を見る' : '次のセリフへ';
-          document.getElementById('nextTurnWrap').classList.remove('hidden');
-          storyAutoTimerId = setTimeout(() => {
-            if (!session || session.mode !== 'story' || !session.answered) return;
-            session.index += 1;
-            renderCurrentTurn();
-          }, 850);
-        } else {
-          document.getElementById('nextTurnBtn').textContent = isLast ? '一話読了・結果を見る' : '確認して次のセリフへ';
-          document.getElementById('nextTurnWrap').classList.remove('hidden');
-        }
+        document.getElementById('replyGuideText').textContent = isCorrect ? '正解・タップで次へ' : '解説を確認して次へ';
+        nextBtnLabel.textContent = isLast ? '一話読了・結果を見る' : '次のセリフへ';
+        document.getElementById('nextTurnWrap').classList.remove('hidden');
         return;
       }
 
-      appendMessageHtml(`
-        <div class="reply-right">
-          <div class="reply-box font-mincho ${isCorrect ? 'reply-box-ok' : 'reply-box-ng'}">
-            ${isGram ? `【${chosen.label}】` : ''}${chosen.text}
-          </div>
-        </div>
-      `);
+      // Streamlined, Zero-Duplication Explanation Card with Modern Translation
+      const transText = isGram ? correctChoice.text : buildWordTranslation(d);
 
-      const badges = [];
-      if (outcomeTag === 'hyper') badges.push('<span class="sci-badge hyper">過補正チャンス（自信あり誤答）</span>');
-      else if (outcomeTag === 'lucky') badges.push('<span class="sci-badge lucky">あやふや正解 → 翌日再確認</span>');
-      else if (outcomeTag === 'fluent') badges.push(`<span class="sci-badge fluent">即答 ${rtSecStr}秒（自動化）</span>`);
-      else if (isCorrect) badges.push(`<span class="sci-badge">反応 ${rtSecStr}秒</span>`);
-      badges.push(`<span class="sci-badge srs">${nextDays === 0 ? '次回：今日中' : `次回：${nextDays}日後`}（段階${st.stage}/5）</span>`);
-      if (scheduledRelearn) badges.push('<span class="sci-badge hyper">この会話の2〜3場面後に再出題</span>');
-
-      let detailHtml = '';
-      if (isGram) {
-        const contrastHtml = !isCorrect ? `
-          <div class="contrast-box">
-            <div class="contrast-col ng">
-              <div class="contrast-head" style="color:var(--enji);">選んだ識別：【${chosen.label}】</div>
-              <div>${chosen.why}</div>
-            </div>
-            <div class="contrast-col ok">
-              <div class="contrast-head" style="color:var(--matsu);">正答：【${correctChoice.label}】</div>
-              <div>${correctChoice.why}</div>
-            </div>
-          </div>
-        ` : '';
-        detailHtml = `
-          <div class="note-word"><span class="keigo-badge">${gramKindLabel(d)}</span>重要度${d.tier}　<strong>${d.topic}（${d.hl}）</strong>：正答【${correctChoice.label}】</div>
-          <div class="note-core gram"><span class="core-label">識別の決め手</span>${d.cue}</div>
-          ${contrastHtml}
-          ${session.mode === 'trap' ? `<div class="trap-point-box"><strong>ひっかけポイント：</strong>${d.cue} ／ ${d.tip}</div>` : `<div class="note-tip">${d.tip}</div>`}
-        `;
-      } else {
-        const contrastHtml = !isCorrect ? `
-          <div class="contrast-box">
-            <div class="contrast-col ng">
-              <div class="contrast-head" style="color:var(--enji);">選んだ語：${chosen.wordObj.word}</div>
-              <div>${chosen.wordObj.meaning}</div>
-              ${chosen.wordObj.core ? `<div style="margin-top:4px;color:var(--ink-sub);">核：${chosen.wordObj.core}</div>` : ''}
-            </div>
-            <div class="contrast-col ok">
-              <div class="contrast-head" style="color:var(--matsu);">正答：${d.word}</div>
-              <div>${d.meaning}</div>
-              ${d.core ? `<div style="margin-top:4px;color:var(--ink-sub);">核：${d.core}</div>` : ''}
-            </div>
-          </div>
-        ` : (d.core ? `<div class="note-core"><span class="core-label">核のイメージ</span>${d.core}</div>` : '');
-        const all4Notes = session.currentTurn.choices.map(c =>
-          `<span style="${c.isCorrect ? 'font-weight:600;color:var(--ink);' : 'color:var(--ink-muted);'}">[${keigoShortLabel(c.wordObj)}] ${c.wordObj.word}＝${c.wordObj.meaning}</span>`
-        ).join('');
-        detailHtml = `
-          <div class="note-word">${isKeigo(d) ? `<span class="keigo-badge">${keigoKindLabel(d)}</span>` : ''}重要度${d.tier}　<strong>${d.word}</strong>：${d.meaning}</div>
-          ${contrastHtml}
-          ${session.mode === 'trap' ? `<div class="trap-point-box"><strong>多義語ひっかけ：</strong>${d.tip}</div>` : `<div class="note-tip">${d.tip}</div>`}
-          <div class="note-all4">${all4Notes}</div>
-        `;
+      // Single-line status header
+      let leftBadge = '';
+      if (!isCorrect && outcomeTag === 'hyper') {
+        leftBadge = '<span class="sci-badge hyper">記憶に刻むチャンス</span>';
+      } else if (isCorrect && outcomeTag === 'fluent') {
+        leftBadge = `<span class="sci-badge fluent">即答 ${rtSecStr}秒</span>`;
+      } else if (isCorrect && outcomeTag === 'lucky') {
+        leftBadge = '<span class="sci-badge lucky">あやふや正解</span>';
+      } else if (isCorrect) {
+        leftBadge = `<span class="sci-badge">${rtSecStr}秒</span>`;
       }
 
-      appendMessageHtml(`
-        <div>
-          <div class="react-box font-mincho ${isCorrect ? '' : 'react-box-ng'}">
-            <span class="react-label">${d.speaker}の返答</span>
-            「${chosen.reply}」
-          </div>
-          <div class="note-card">
-            <div class="note-top">
-              <span style="font-weight:700;color:${isCorrect ? 'var(--matsu)' : 'var(--enji)'};">
-                ${isCorrect ? '正解' : `不正解 ── 正答「${isGram ? `【${correctChoice.label}】` : ''}${correctChoice.text}」`}
-              </span>
-            </div>
-            <div class="note-badges">${badges.join('')}</div>
-            ${detailHtml}
-          </div>
-        </div>
-      `);
+      const rightNextText = (!isCorrect || nextDays === 0) ? '今日中にもう一度' : `次回 ${nextDays}日後`;
+      let mainBodyHtml = '';
+      let extraBodyHtml = '';
 
-      const nextBtn = document.getElementById('nextTurnBtn');
-      nextBtn.textContent = session.index + 1 >= session.queue.length ? '結果を見る' : '次の場面へ';
+      if (isGram) {
+        const all4Gram = session.currentTurn.choices.map(c =>
+          `<div style="${c.isCorrect ? 'font-weight:700;color:var(--ink);' : ''}"><span class="nowrap-phrase">【${c.label}】</span>${c.why}</div>`
+        ).join('');
+        extraBodyHtml = `
+          <div class="react-box font-mincho"><span class="react-label">${d.speaker}の返答</span>「${chosen.reply}」</div>
+          <div class="note-tip">${d.tip}</div>
+          <div class="note-all4">${all4Gram}</div>
+        `;
+
+        if (!isCorrect) {
+          // Wrong grammar: zero-duplication 2-column contrast + translation
+          mainBodyHtml = `
+            <div class="contrast-box">
+              <div class="contrast-col ng">
+                <div class="contrast-head">選択：【${chosen.label}】</div>
+                <div>${chosen.why}</div>
+              </div>
+              <div class="contrast-col ok">
+                <div class="contrast-head">正解：【${correctChoice.label}】</div>
+                <div>${d.cue}</div>
+              </div>
+            </div>
+            <div class="note-trans"><strong>訳：</strong>${transText}</div>
+          `;
+        } else {
+          mainBodyHtml = `
+            <div class="note-answer-line">
+              <span class="keigo-badge">${gramKindLabel(d)}</span><strong>${d.topic}（${d.hl}）</strong>：<span class="nowrap-phrase">【${correctChoice.label}】</span>
+            </div>
+            <div class="note-core gram"><span class="core-label">決め手</span>${d.cue}</div>
+            <div class="note-trans"><strong>訳：</strong>${transText}</div>
+          `;
+        }
+      } else {
+        const all4Words = session.currentTurn.choices.map(c =>
+          `<div style="${c.isCorrect ? 'font-weight:700;color:var(--ink);' : ''}">[${keigoShortLabel(c.wordObj)}] ${c.wordObj.word}＝${c.wordObj.meaning}</div>`
+        ).join('');
+        extraBodyHtml = `
+          <div class="react-box font-mincho"><span class="react-label">${d.speaker}の返答</span>「${chosen.reply}」</div>
+          <div class="note-tip">${d.tip}</div>
+          <div class="note-all4">${all4Words}</div>
+        `;
+
+        if (!isCorrect) {
+          // Wrong word: symmetric 2-column contrast (left: chosen + core, right: correct + core) + translation
+          const chosenCore = chosen.wordObj.core
+            || (chosen.wordObj.tip ? String(chosen.wordObj.tip).split(/(?<=[。！？])/)[0] : '');
+          mainBodyHtml = `
+            <div class="contrast-box">
+              <div class="contrast-col ng">
+                <div class="contrast-head">選択：${chosen.wordObj.word}</div>
+                <div>${chosen.wordObj.meaning}</div>
+                ${chosenCore ? `<div class="contrast-core">核：${chosenCore}</div>` : ''}
+              </div>
+              <div class="contrast-col ok">
+                <div class="contrast-head">正解：${d.word}</div>
+                <div>${d.meaning}</div>
+                ${d.core ? `<div class="contrast-core">核：${d.core}</div>` : ''}
+              </div>
+            </div>
+            <div class="note-trans"><strong>訳：</strong>${transText}</div>
+          `;
+        } else {
+          mainBodyHtml = `
+            <div class="note-answer-line">
+              ${isKeigo(d) ? `<span class="keigo-badge">${keigoKindLabel(d)}</span>` : ''}<strong>${d.word}</strong>：${d.meaning}
+            </div>
+            ${d.core ? `<div class="note-core"><span class="core-label">核</span>${d.core}</div>` : ''}
+            <div class="note-trans"><strong>訳：</strong>${transText}</div>
+          `;
+        }
+      }
+
+      const expEl = document.getElementById('expContainer');
+      expEl.innerHTML = `
+        <div class="note-card ${isCorrect ? 'is-ok' : 'is-ng'}">
+          <div class="note-head-row">
+            <div class="note-verdict-group">
+              <span class="note-verdict ${isCorrect ? 'ok' : 'ng'}">${isCorrect ? '正解' : '不正解'}</span>
+              ${leftBadge}
+            </div>
+            <span class="note-next-hint ${!isCorrect ? 'is-ng' : ''}">${rightNextText}</span>
+          </div>
+          ${mainBodyHtml}
+          <details class="note-details">
+            <summary class="note-details-summary">
+              <span>掛け合い・他の選択肢を見る</span>
+              <svg class="ico ico-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="note-details-body">${extraBodyHtml}</div>
+          </details>
+        </div>
+      `;
+      expEl.classList.remove('hidden');
+      document.getElementById('chatBody').classList.add('has-exp');
+      resetStudyScroll();
+
+      document.getElementById('replyGuideText').textContent = isCorrect ? '正解・確認したら次へ' : '要点を確認して次へ';
+      nextBtnLabel.textContent = isLast ? '結果を見る' : '次の場面へ';
       document.getElementById('nextTurnWrap').classList.remove('hidden');
     }
 
+    function advanceTurn() {
+      if (!session || !session.answered || session.transitionLock) return;
+      session.transitionLock = true;
+      session.index += 1;
+      renderCurrentTurn();
+      setTimeout(() => {
+        if (session) session.transitionLock = false;
+      }, 160);
+    }
+
     function showResults() {
+      clearModeTimers();
+      clearPausedSession();
       switchView('result');
+
+      document.getElementById('headerIcon').textContent = '結';
+      document.getElementById('headerTitle').textContent = '学習結果';
+      document.getElementById('headerSub').textContent = session.title || '一区切り';
+
       const total = session.results.length;
       const ok = session.results.filter(r => r.isCorrect).length;
       const misses = session.results.filter(r => !r.isCorrect);
       const hyperCount = session.results.filter(r => r.outcomeTag === 'hyper').length;
       const avgRt = total > 0 ? (session.results.reduce((s, r) => s + r.rtMs, 0) / total / 1000).toFixed(1) + '秒' : '--';
 
-      clearModeTimers();
       let titleTag = session.title;
       if (session.mode === 'trap') {
         const usedSec = Math.min(session.trapDurationSec || 180, Math.round((Date.now() - (session.trapStartMs || Date.now())) / 1000));
@@ -1315,18 +1646,40 @@ const WORKS = {
       }
       document.getElementById('resultTitleTag').textContent = titleTag;
       document.getElementById('resScore').textContent = `${ok} / ${total}`;
+      document.getElementById('resAvgRt').textContent = avgRt;
+      document.getElementById('resHyperCount').textContent = `${hyperCount}回`;
+
+      // Configure Episode Next-Step CTA or Replay CTA
+      const replayBtn = document.getElementById('replayBtn');
+      session._nextActionFn = null;
+      if (session.trackWorkId && session.trackEp != null) {
+        const workEps = Array.from(new Set(WORD_BANK.filter(x => x.work === session.trackWorkId).map(x => x.ep))).sort((a, b) => a - b);
+        const pos = workEps.indexOf(session.trackEp);
+        if (pos !== -1 && pos + 1 < workEps.length) {
+          const nextEp = workEps[pos + 1];
+          const wId = session.trackWorkId;
+          replayBtn.textContent = `第${nextEp}話へ進む`;
+          session._nextActionFn = () => startEpisodeChat(wId, nextEp, 0);
+        } else {
+          const workIds = Object.keys(WORKS);
+          const nextWorkId = workIds[(workIds.indexOf(session.trackWorkId) + 1) % workIds.length];
+          replayBtn.textContent = `次の作品へ`;
+          session._nextActionFn = () => { currentEpTierFilter = 'all'; openWorkEpisodes(nextWorkId); };
+        }
+      } else {
+        replayBtn.textContent = '次の10問へ';
+        session._nextActionFn = session.replayFn || (() => startOptimalChat());
+      }
 
       const nextStoryBtn = document.getElementById('nextStoryBtn');
       if (session.mode === 'story' && session.storyScene) {
         const nextSc = STORY_SCENES.find(s => s.no === session.storyScene.no + 1) || STORY_SCENES[0];
-        nextStoryBtn.textContent = `第${nextSc.no}幕『${nextSc.title}』を読む →`;
+        nextStoryBtn.textContent = `第${nextSc.no}幕を読む`;
         nextStoryBtn.dataset.nextSid = nextSc.id;
         nextStoryBtn.classList.remove('hidden');
       } else {
         nextStoryBtn.classList.add('hidden');
       }
-      document.getElementById('resAvgRt').textContent = avgRt;
-      document.getElementById('resHyperCount').textContent = `${hyperCount}回`;
 
       document.getElementById('resultSummaryList').innerHTML = session.results.map(r => {
         const isGram = r.itemType === 'grammar';
@@ -1336,16 +1689,23 @@ const WORKS = {
         const rtLbl = `${(r.rtMs / 1000).toFixed(1)}秒`;
         const headText = isGram ? `[文法] ${d.topic}（${d.hl}）` : d.word;
         const subText = isGram ? d.cue : d.meaning;
+        let pillCls = 'res-pill-ok';
+        let pillText = '正解';
+        if (r.isCorrect && r.outcomeTag === 'lucky') { pillCls = 'res-pill-lucky'; pillText = 'あやふや'; }
+        else if (!r.isCorrect && r.outcomeTag === 'hyper') { pillCls = 'res-pill-ng'; pillText = '思い込みミス'; }
+        else if (!r.isCorrect) { pillCls = 'res-pill-ng'; pillText = '不正解'; }
         return `
           <div class="result-row">
             <div style="min-width:0;">
-              <span class="font-mincho" style="font-weight:700;font-size:14px;">${headText}</span>
-              <span style="font-size:11px;color:var(--ink-faint);margin-left:6px;">重要度${d.tier}・${rtLbl}</span>
-              <div style="color:var(--ink-sub);margin-top:2px;">${subText}</div>
+              <div>
+                <span class="result-row-head font-mincho">${headText}</span>
+                <span class="result-row-meta tabular">重要度${d.tier}・${rtLbl}</span>
+              </div>
+              <div class="result-row-sub">${subText}</div>
             </div>
-            <div style="text-align:right;flex-shrink:0;">
-              <div style="font-weight:600;color:${r.isCorrect ? 'var(--matsu)' : 'var(--enji)'};">${r.isCorrect ? (r.outcomeTag === 'lucky' ? '正(△)' : '正') : (r.outcomeTag === 'hyper' ? '誤(過信)' : '誤')}</div>
-              <div style="font-size:10.5px;color:var(--ink-muted);">次回 ${nextLbl}</div>
+            <div class="result-row-right tabular">
+              <span class="res-pill ${pillCls}">${pillText}</span>
+              <div class="result-next-due">次回 ${nextLbl}</div>
             </div>
           </div>
         `;
@@ -1354,35 +1714,124 @@ const WORKS = {
       document.getElementById('revengeBtn').classList.toggle('hidden', misses.length === 0);
     }
 
+    function exitChatSession(saveProgress) {
+      if (saveProgress) savePausedSession();
+      const ret = session && session.returnView === 'episode' && currentWorkId ? 'episode' : 'home';
+      session = null;
+      if (ret === 'episode' && currentWorkId) openWorkEpisodes(currentWorkId);
+      else switchView('home');
+    }
+
+    // ===== ROTATION & RESIZE SYNC =====
+    function handleViewportChange() {
+      if (chatView.classList.contains('hidden') || !session) return;
+      if (session.mode === 'story') {
+        scrollStoryToBottom();
+      } else {
+        resetStudyScroll();
+      }
+    }
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('orientationchange', () => setTimeout(handleViewportChange, 80));
+
     // ===== EVENT LISTENERS =====
     document.getElementById('tabWordsBtn').addEventListener('click', () => setDomain('words'));
     document.getElementById('tabGrammarBtn').addEventListener('click', () => setDomain('grammar'));
 
     document.getElementById('headerBackBtn').addEventListener('click', () => switchView('home'));
-    document.getElementById('epBackHomeBtn').addEventListener('click', () => switchView('home'));
     document.getElementById('resultHomeBtn').addEventListener('click', () => switchView('home'));
+
+    // Leave protection with confirmation & resume support
+    const leaveModal = document.getElementById('leaveModal');
     document.getElementById('quitChatBtn').addEventListener('click', () => {
-      if (session && session.returnView === 'episode' && currentWorkId) openWorkEpisodes(currentWorkId);
-      else switchView('home');
+      closeChatSettingsSheet();
+      const hasProgress = session && session.index < session.queue.length && (session.results.length > 0 || session.answered);
+      if (hasProgress) {
+        leaveModal.classList.remove('hidden');
+      } else {
+        exitChatSession(false);
+      }
+    });
+    document.getElementById('leaveCancelBtn').addEventListener('click', () => leaveModal.classList.add('hidden'));
+    document.getElementById('leaveConfirmBtn').addEventListener('click', () => {
+      leaveModal.classList.add('hidden');
+      exitChatSession(true);
+      showToast('途中進捗を保存しました');
+    });
+    leaveModal.addEventListener('click', e => { if (e.target === leaveModal) leaveModal.classList.add('hidden'); });
+
+    document.getElementById('resumeSessionBtn').addEventListener('click', resumePausedSession);
+    document.getElementById('discardSessionBtn').addEventListener('click', () => {
+      clearPausedSession();
+      renderHome();
+      showToast('中断データを破棄しました');
     });
 
-    document.querySelectorAll('#dirSelector .seg-btn').forEach(btn => {
-      btn.addEventListener('click', () => { prefs.dir = btn.dataset.dir; saveAll(); syncModeControls(); });
+    // Display Settings Popover / Sheet in Study Header
+    document.getElementById('chatSettingsBtn').addEventListener('click', () => {
+      const sheet = document.getElementById('chatSettingsSheet');
+      if (sheet.classList.contains('hidden')) openChatSettingsSheet();
+      else closeChatSettingsSheet();
+    });
+    document.getElementById('chatSettingsCloseBtn').addEventListener('click', closeChatSettingsSheet);
+    document.getElementById('chatSettingsBackdrop').addEventListener('click', closeChatSettingsSheet);
+
+    document.querySelectorAll('#sheetFontSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyFontScale(btn.dataset.font);
+        syncModeControls();
+      });
+    });
+
+    document.querySelectorAll('#dirSelector .seg-btn, #sheetDirSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        prefs.dir = btn.dataset.dir;
+        saveAll();
+        syncModeControls();
+        if (!chatView.classList.contains('hidden')) {
+          showToast(`次問から「${dirShortLabel(prefs.dir)}」で出題します`);
+        }
+      });
     });
 
     ['toggleRecallGate', 'gToggleRecallGate'].forEach(id => {
-      document.getElementById(id).addEventListener('click', () => { prefs.recallGate = !prefs.recallGate; saveAll(); syncModeControls(); });
-    });
-    ['toggleRelearn', 'gToggleRelearn'].forEach(id => {
-      document.getElementById(id).addEventListener('click', () => { prefs.relearn = !prefs.relearn; saveAll(); syncModeControls(); });
+      document.getElementById(id).addEventListener('click', () => {
+        prefs.recallGate = !prefs.recallGate;
+        saveAll();
+        syncModeControls();
+      });
     });
 
-    document.getElementById('chatDirQuickBtn').addEventListener('click', () => {
-      const order = ['read', 'produce', 'mix'];
-      prefs.dir = order[(order.indexOf(prefs.dir) + 1) % order.length];
-      saveAll();
-      syncModeControls();
-      showToast(`次の単語場面から「${prefs.dir === 'read' ? '共テ読解（古→現）' : prefs.dir === 'produce' ? '産出（現→古）' : '双方向'}」で出題します`);
+    document.querySelectorAll('#sheetRecallSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        prefs.recallGate = btn.dataset.recall === 'on';
+        saveAll();
+        syncModeControls();
+        if (!prefs.recallGate && session && !session.answered && !session.gateOpen) {
+          session.gateOpen = true;
+          session.chosenConf = 'neutral';
+          session.turnStartMs = performance.now();
+          document.getElementById('recallGate').classList.add('hidden');
+          document.getElementById('replyGuideText').textContent = '当てはまる選択肢をタップ';
+          renderChoicesGrid();
+        }
+      });
+    });
+
+    ['toggleRelearn', 'gToggleRelearn'].forEach(id => {
+      document.getElementById(id).addEventListener('click', () => {
+        prefs.relearn = !prefs.relearn;
+        saveAll();
+        syncModeControls();
+      });
+    });
+
+    document.querySelectorAll('#sheetStoryStyleSelector .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        storyDisplayStyle = btn.dataset.sstyle;
+        syncModeControls();
+        showToast(`次のセリフから「${storyDisplayStyle === 'blank' ? '空欄' : '下線'}」で表示します`);
+      });
     });
 
     document.getElementById('confHighBtn').addEventListener('click', () => openChoicesWithConfidence('high'));
@@ -1395,6 +1844,7 @@ const WORKS = {
     document.getElementById('startCrossMixBtn').addEventListener('click', () => startCrossMixChat());
     document.getElementById('startCrossMixBtn2').addEventListener('click', () => startCrossMixChat());
     document.getElementById('openStoryPickerBtn').addEventListener('click', openStoryPicker);
+    document.getElementById('openStoryPickerBtn2').addEventListener('click', openStoryPicker);
     document.getElementById('storyPickerCloseBtn').addEventListener('click', () => document.getElementById('storyPickerModal').classList.add('hidden'));
     document.getElementById('storyPickerModal').addEventListener('click', e => {
       if (e.target.id === 'storyPickerModal') document.getElementById('storyPickerModal').classList.add('hidden');
@@ -1404,11 +1854,6 @@ const WORKS = {
         storyDisplayStyle = btn.dataset.sstyle;
         renderStoryPicker();
       });
-    });
-    document.getElementById('storyStyleToggleBtn').addEventListener('click', () => {
-      storyDisplayStyle = storyDisplayStyle === 'blank' ? 'underline' : 'blank';
-      document.getElementById('storyStyleToggleBtn').textContent = storyDisplayStyle === 'blank' ? '表示：空欄' : '表示：下線';
-      showToast(`次のセリフから「${storyDisplayStyle === 'blank' ? '空欄補充' : '下線読解'}」で表示します`);
     });
     document.getElementById('nextStoryBtn').addEventListener('click', (e) => {
       const sid = e.currentTarget.dataset.nextSid;
@@ -1429,14 +1874,17 @@ const WORKS = {
       startEpisodeChat(currentWorkId, info.ep, info.nextIndex);
     });
     document.getElementById('epPlayWorkRandomBtn').addEventListener('click', () => { if (currentWorkId) startWorkRandomChat(currentWorkId); });
-    document.getElementById('fontScaleBtn').addEventListener('click', () => applyFontScale(prefs.fontScale === 'large' ? 'improved' : 'large'));
-    document.getElementById('nextTurnBtn').addEventListener('click', () => { if (!session) return; if (storyAutoTimerId) { clearTimeout(storyAutoTimerId); storyAutoTimerId = null; } session.index += 1; renderCurrentTurn(); });
+
+    document.getElementById('nextTurnBtn').addEventListener('click', advanceTurn);
     document.getElementById('revengeBtn').addEventListener('click', () => {
       if (!session) return;
       const misses = session.results.filter(r => !r.isCorrect);
       if (misses.length > 0) startRevengeMixed(misses);
     });
-    document.getElementById('replayBtn').addEventListener('click', () => { if (session && session.replayFn) session.replayFn(); });
+    document.getElementById('replayBtn').addEventListener('click', () => {
+      if (session && session._nextActionFn) session._nextActionFn();
+      else if (session && session.replayFn) session.replayFn();
+    });
 
     document.getElementById('addWordsInput').addEventListener('change', e => {
       const file = e.target.files && e.target.files[0];
@@ -1501,11 +1949,13 @@ const WORKS = {
     const resetModal = document.getElementById('resetModal');
     document.getElementById('resetModalOpenBtn').addEventListener('click', () => resetModal.classList.remove('hidden'));
     document.getElementById('resetCancelBtn').addEventListener('click', () => resetModal.classList.add('hidden'));
+    resetModal.addEventListener('click', e => { if (e.target === resetModal) resetModal.classList.add('hidden'); });
     document.getElementById('resetConfirmBtn').addEventListener('click', () => {
       progress = {};
       resumeMap = {};
       storyDoneMap = {};
       simDayOffset = 0;
+      clearPausedSession();
       WORD_BANK.forEach(w => { progress[w.id] = defaultState(); });
       GRAMMAR_BANK.forEach(g => { progress[g.id] = defaultState(); });
       saveAll();
@@ -1521,7 +1971,22 @@ const WORKS = {
     scienceModal.addEventListener('click', e => { if (e.target === scienceModal) scienceModal.classList.add('hidden'); });
 
     document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        closeChatSettingsSheet();
+        leaveModal.classList.add('hidden');
+        resetModal.classList.add('hidden');
+        scienceModal.classList.add('hidden');
+        document.getElementById('storyPickerModal').classList.add('hidden');
+        return;
+      }
+      const anyModalOpen = !leaveModal.classList.contains('hidden')
+        || !resetModal.classList.contains('hidden')
+        || !scienceModal.classList.contains('hidden')
+        || !document.getElementById('storyPickerModal').classList.contains('hidden')
+        || !document.getElementById('chatSettingsSheet').classList.contains('hidden');
+      if (anyModalOpen) return;
       if (chatView.classList.contains('hidden') || !session) return;
+
       if (!session.answered && !session.gateOpen) {
         if (e.key === 'z' || e.key === 'Z' || e.key === ' ') { e.preventDefault(); openChoicesWithConfidence('high'); }
         else if (e.key === 'x' || e.key === 'X') { e.preventDefault(); openChoicesWithConfidence('low'); }
@@ -1529,8 +1994,7 @@ const WORKS = {
         handleReply(Number(e.key) - 1);
       } else if (session.answered && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
-        session.index += 1;
-        renderCurrentTurn();
+        advanceTurn();
       }
     });
 
