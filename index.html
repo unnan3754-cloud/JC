@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="古文対話帖" />
-  <title>古文対話帖｜108論文準拠（単語330語＋共テ文法40問）</title>
+  <title>古文対話帖｜108論文準拠（単語330語＋共テ文法50問（実失点10問付））</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -21,7 +21,7 @@
         <span id="headerIcon" class="seal seal-sm">古</span>
         <div class="brand-text">
           <div id="headerTitle" class="brand-title font-mincho">古文対話帖</div>
-          <div id="headerSub" class="brand-sub">108論文準拠・単語330語＋共テ文法40問</div>
+          <div id="headerSub" class="brand-sub">108論文準拠・単語330語＋共テ文法50問（実失点10問付）</div>
         </div>
       </button>
       <div class="header-right">
@@ -40,7 +40,7 @@
         単語 <span id="tabWordsCount" class="tab-pill tabular">330語</span>
       </button>
       <button type="button" id="tabGrammarBtn" data-domain="grammar" class="domain-tab font-mincho">
-        文法 <span id="tabGrammarCount" class="tab-pill tabular">40問</span>
+        文法 <span id="tabGrammarCount" class="tab-pill tabular">50問</span>
       </button>
     </nav>
 
@@ -103,6 +103,7 @@
             <button id="openStoryPickerBtn" type="button" class="btn-story">10場面・チャット連続読み</button>
             <button id="startTrapTestBtn" type="button" class="btn-trap">共テ罠10問・3分テスト</button>
           </div>
+          <button id="startPersonalWeakBtn" type="button" class="btn-myerr" style="margin-top:8px;">自分の失点専用・罠10問（12/12青パック＋過去問）</button>
         </div>
 
         <div class="section-block">
@@ -134,10 +135,10 @@
       <div id="grammarHomePane" class="hidden">
         <div class="section-block">
           <div class="ledger-row">
-            <span style="color:var(--ink-sub);">収録文法 <strong id="totalGrammarCount" class="font-mincho" style="font-size:14px;color:var(--ink);">40</strong> 問</span>
+            <span style="color:var(--ink-sub);">収録文法 <strong id="totalGrammarCount" class="font-mincho" style="font-size:14px;color:var(--ink);">50</strong> 問</span>
             <div class="ledger-counts tabular">
               <span style="color:var(--enji);">要復習 <strong id="gCountRed">0</strong></span>
-              <span style="color:var(--ink-muted);">未定着 <strong id="gCountYellow">40</strong></span>
+              <span style="color:var(--ink-muted);">未定着 <strong id="gCountYellow">50</strong></span>
               <span style="color:var(--matsu);">定着 <strong id="gCountGreen">0</strong></span>
             </div>
           </div>
@@ -173,12 +174,13 @@
             <button id="startGrammarDueBtn" type="button" class="btn-outline-red">文法の期限到来・要復習</button>
           </div>
           <button id="startCrossMixBtn2" type="button" class="btn-mix">単語7＋文法3 横断10場面（共テ本番ミックス）</button>
-          <button id="startTrapTestBtn2" type="button" class="btn-trap" style="width:100%;margin-top:8px;">共テ罠10問・3分テスト（多義語50語×識別40問）</button>
+          <button id="startPersonalWeakBtn2" type="button" class="btn-myerr" style="width:100%;margin-top:8px;">自分の失点専用・罠10問（12/12青パック＋過去問）</button>
+          <button id="startTrapTestBtn2" type="button" class="btn-trap" style="width:100%;margin-top:8px;">共テ罠10問・3分テスト（多義語50語×識別50問）</button>
         </div>
 
         <div class="section-block">
           <div class="section-head">
-            <h2 class="section-title font-mincho">出題タイプ別（共テ頻出3分野）</h2>
+            <h2 class="section-title font-mincho">出題タイプ別（共テ頻出3分野＋自分の失点）</h2>
             <span class="section-note">文脈から意味・正体を見抜く弁別4択</span>
           </div>
           <div id="grammarCatGrid" class="tier-grid"></div>
@@ -322,7 +324,7 @@
   <div id="resetModal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3 class="font-mincho" style="margin:0 0 8px;font-size:16px;">学習記録を初期化しますか？</h3>
-      <p style="margin:0;font-size:12px;color:var(--ink-sub);line-height:1.6;">単語330語＋文法40問のSRS間隔・混同履歴・定着状況がすべて初期状態に戻ります。</p>
+      <p style="margin:0;font-size:12px;color:var(--ink-sub);line-height:1.6;">単語330語＋文法50問のSRS間隔・混同履歴・定着状況がすべて初期状態に戻ります。</p>
       <div class="modal-actions">
         <button id="resetCancelBtn" type="button" class="btn-outline-ink">やめる</button>
         <button id="resetConfirmBtn" type="button" class="btn-solid-red" style="width:auto;">初期化する</button>
