@@ -2437,3 +2437,258 @@ body.is-chat-active .toast {
     padding-right: 4px;
   }
 }
+
+/* ==========================================================================
+   EXPLANATION HYBRID CULTURE BAR / CHIP & WASHI BOTTOM SHEET (v108-r12)
+   ========================================================================== */
+.culture-hybrid-bar {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  background-color: var(--kuchi-soft);
+  border: 1px solid rgba(154, 107, 47, 0.24);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.culture-hybrid-bar:hover,
+.culture-hybrid-bar:active {
+  background-color: #f1e7d5;
+  border-color: rgba(154, 107, 47, 0.45);
+}
+
+.culture-hybrid-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.culture-hybrid-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.culture-hybrid-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: rgba(154, 107, 47, 0.15);
+  color: var(--kuchi);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.culture-hybrid-tag.is-wrong {
+  background-color: rgba(150, 50, 50, 0.13);
+  color: var(--shu);
+}
+
+.culture-hybrid-theme {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kuchi);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.culture-hybrid-short {
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--ink);
+}
+
+.culture-hybrid-more {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--kuchi);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.culture-chip-btn {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background-color: var(--kuchi-soft);
+  border: 1px solid rgba(154, 107, 47, 0.24);
+  color: var(--kuchi);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.culture-chip-btn:hover,
+.culture-chip-btn:active {
+  background-color: #f1e7d5;
+  border-color: rgba(154, 107, 47, 0.45);
+}
+
+.culture-chip-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.culture-chip-prefix {
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.culture-chip-title {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.culture-chip-open {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--kuchi);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Washi Bottom Sheet */
+.culture-note-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(30, 28, 24, 0.42);
+  z-index: 80;
+}
+
+.culture-note-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(560px, 100%);
+  max-height: 78dvh;
+  background-color: var(--paper);
+  border-top: 1px solid var(--line-strong);
+  border-left: 1px solid var(--line-strong);
+  border-right: 1px solid var(--line-strong);
+  border-radius: 16px 16px 0 0;
+  padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 -8px 28px rgba(30, 28, 24, 0.16);
+}
+
+.culture-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--line-strong);
+  margin: 0 auto 2px;
+  flex-shrink: 0;
+}
+
+.culture-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.culture-sheet-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.culture-sheet-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--kuchi-soft);
+  color: var(--kuchi);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.culture-sheet-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.culture-sheet-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+.culture-sheet-card {
+  background-color: var(--paper-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.culture-sheet-card.is-gap {
+  background-color: var(--kuchi-soft);
+  border-color: rgba(154, 107, 47, 0.25);
+}
+
+.culture-sheet-card.is-exam {
+  background-color: var(--matsu-soft);
+  border-color: rgba(47, 93, 70, 0.24);
+}
+
+.culture-sheet-sec-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.culture-sheet-card.is-gap .culture-sheet-sec-label {
+  color: var(--kuchi);
+}
+
+.culture-sheet-card.is-exam .culture-sheet-sec-label {
+  color: var(--matsu);
+}
+
+.culture-sheet-sec-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.62;
+  color: var(--ink);
+}

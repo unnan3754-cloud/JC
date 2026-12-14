@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./style.css?v=108r11" />
+  <link rel="stylesheet" href="./style.css?v=108r12" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -469,6 +469,20 @@
         </div>
       </div>
 
+      <!-- Culture Note Bottom Sheet (v108-r12 B+C Hybrid) -->
+      <div id="cultureNoteBackdrop" class="culture-note-backdrop hidden"></div>
+      <div id="cultureNoteSheet" class="culture-note-sheet hidden" role="dialog" aria-modal="true" aria-labelledby="cultureSheetTitle">
+        <div class="culture-sheet-handle" aria-hidden="true"></div>
+        <div class="culture-sheet-head">
+          <div class="culture-sheet-title-wrap">
+            <span id="cultureSheetBadge" class="culture-sheet-badge">当時の常識・背景</span>
+            <h3 id="cultureSheetTitle" class="culture-sheet-title font-mincho"></h3>
+          </div>
+          <button id="cultureSheetCloseBtn" type="button" class="sheet-close-btn" aria-label="閉じる">閉じる</button>
+        </div>
+        <div id="cultureSheetBody" class="culture-sheet-body"></div>
+      </div>
+
       <!-- Main Study Container (Portrait: ScrollWrap + Dock / Landscape: 2-Pane Grid) -->
       <div id="chatBody" class="chat-body">
         <div id="chatScrollWrap" class="chat-scroll-wrap">
@@ -622,6 +636,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=108r11"></script>
+  <script src="./app.js?v=108r12"></script>
 </body>
 </html>
