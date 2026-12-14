@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=108r11" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -21,7 +21,7 @@
     <header id="appHeader" class="app-header">
       <button id="headerBackBtn" type="button" class="header-brand">
         <span id="headerBackArrow" class="header-back-arrow hidden" aria-hidden="true">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
           <span>戻る</span>
         </span>
         <span id="headerIcon" class="seal seal-sm">古</span>
@@ -106,10 +106,10 @@
           <details class="settings-accordion" id="wordsSettingsAccordion">
             <summary class="settings-summary">
               <span class="settings-summary-left">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+                <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
                 <span id="wordsSettingsSummaryText">古→現・想起ON・再挑戦ON</span>
               </span>
-              <svg class="ico ico-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <svg class="ico ico-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </summary>
             <div class="settings-body">
               <div class="mode-row">
@@ -170,6 +170,17 @@
               <div class="training-sub">共テひっかけ問題</div>
             </button>
           </div>
+        </div>
+
+        <div class="section-block culture-slim-wrap">
+          <button id="openCultureViewBtn" type="button" class="culture-slim-card">
+            <span class="seal seal-sm seal-matsu">常</span>
+            <div class="culture-slim-body">
+              <div class="culture-slim-title font-mincho">作品背景・古文常識</div>
+              <div id="homeCultureStatW" class="culture-slim-sub tabular">12作品・6テーマ・30問演習</div>
+            </div>
+            <svg class="ico culture-slim-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
         </div>
 
         <div class="section-block">
@@ -234,10 +245,10 @@
           <details class="settings-accordion" id="grammarSettingsAccordion">
             <summary class="settings-summary">
               <span class="settings-summary-left">
-                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+                <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
                 <span id="grammarSettingsSummaryText">想起ON・再挑戦ON</span>
               </span>
-              <svg class="ico ico-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              <svg class="ico ico-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
             </summary>
             <div class="settings-body">
               <div class="mode-row">
@@ -347,15 +358,59 @@
           <button id="epResumeBtn" type="button" class="btn-primary">第1話から始める</button>
           <button id="epPlayWorkRandomBtn" type="button" class="btn-outline-ink">この条件から10場面</button>
         </div>
+        <details id="epWorkGuide" class="ep-guide-accordion">
+          <summary class="settings-summary">
+            <span class="settings-summary-left">
+              <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span>この作品の時代背景・当時の価値観</span>
+            </span>
+            <svg class="ico ico-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </summary>
+          <div id="epWorkGuideBody" class="ep-guide-body"></div>
+        </details>
       </div>
       <div id="episodeList" class="ep-list"></div>
+    </section>
+
+    <!-- CULTURE & WORK BACKGROUND VIEW -->
+    <section id="cultureView" class="view hidden">
+      <div class="culture-hero-card">
+        <div class="ledger-row">
+          <span class="ledger-title">古文常識・背景演習 <strong id="cultureTotalCount" class="font-mincho tabular">30</strong> 問</span>
+          <span id="cultureDueBadge" class="due-done-pill hidden">復習完了 ✓</span>
+        </div>
+        <div class="ledger-counts tabular">
+          <span class="cnt-red">要復習 <strong id="cCountRed">0</strong></span>
+          <span class="cnt-muted">未定着 <strong id="cCountYellow">30</strong></span>
+          <span class="cnt-green">定着 <strong id="cCountGreen">0</strong></span>
+        </div>
+        <div class="bar-track" aria-hidden="true"><div id="cultureMasteryBar" class="bar-fill" style="width:0%;"></div></div>
+        <div class="primary-cta-grid">
+          <button id="startCulture10Btn" type="button" class="btn-primary">常識10問演習</button>
+          <button id="startCultureAllBtn" type="button" class="btn-outline-ink">全30問チャレンジ</button>
+        </div>
+      </div>
+
+      <nav id="cultureSubTabs" class="culture-sub-tabs" role="tablist" aria-label="表示切替">
+        <button type="button" data-ctab="works" class="domain-tab active font-mincho" role="tab" aria-selected="true">
+          <span>作品ガイド</span>
+          <span class="tab-pill tabular">12</span>
+        </button>
+        <button type="button" data-ctab="themes" class="domain-tab font-mincho" role="tab" aria-selected="false">
+          <span>古文常識</span>
+          <span class="tab-pill tabular">6</span>
+        </button>
+      </nav>
+
+      <div id="cultureWorksPane" class="guide-list"></div>
+      <div id="cultureThemesPane" class="guide-list hidden"></div>
     </section>
 
     <!-- CHAT VIEW (100dvh FIXED FRAME + SINGLE-ROW HEADER + 2-PANE LANDSCAPE COCKPIT) -->
     <section id="chatView" class="view chat-view hidden">
       <header class="chat-topbar">
         <button id="quitChatBtn" type="button" class="chat-top-btn" aria-label="戻る">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
           <span>戻る</span>
         </button>
 
@@ -371,7 +426,7 @@
         </div>
 
         <button id="chatSettingsBtn" type="button" class="chat-top-btn" aria-label="表示設定" aria-expanded="false" aria-controls="chatSettingsSheet">
-          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
+          <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>
           <span>設定</span>
         </button>
       </header>
@@ -567,6 +622,6 @@
     </div>
   </div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=108r11"></script>
 </body>
 </html>

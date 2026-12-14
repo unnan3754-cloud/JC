@@ -1,9 +1,9 @@
-const CACHE_NAME = 'kobun-taiwacho-v108-r8';
+const CACHE_NAME = 'kobun-taiwacho-v108-r11';
 const ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
+  './style.css?v=108r11',
+  './app.js?v=108r11',
   './words.json',
   './manifest.webmanifest',
   './icon.svg',
@@ -31,18 +31,28 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  // Network-first for HTML navigation so GitHub Pages updates appear immediately
-  if (event.request.mode === 'navigate') {
+  const url = new URL(event.request.url);
+  const isCoreAsset =
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.css') ||
+    url.pathname.endsWith('.js');
+
+  // Network-first for HTML/CSS/JS so GitHub Pages updates always stay in sync
+  if (isCoreAsset) {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          if (res && res.status === 200) {
+          if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            const cacheKey = event.request.mode === 'navigate' ? './index.html' : event.request;
+            caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
           }
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() =>
+          caches.match(event.request.mode === 'navigate' ? './index.html' : event.request)
+        )
     );
     return;
   }
