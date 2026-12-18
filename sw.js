@@ -1,9 +1,9 @@
-const CACHE_NAME = 'kobun-taiwacho-v108-r12';
+const CACHE_NAME = 'kobun-taiwacho-v108-r13';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=108r12',
-  './app.js?v=108r12',
+  './style.css?v=108r13',
+  './app.js?v=108r13',
   './words.json',
   './manifest.webmanifest',
   './icon.svg',

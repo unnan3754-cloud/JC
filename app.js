@@ -93,6 +93,209 @@ const WORKS = {
     const STORAGE_RESUME_KEY = 'kobun330_v108_unified_resume';
     const STORAGE_STORY_DONE_KEY = 'kobun330_v108_story_done_v1';
     const STORAGE_PAUSED_SESSION_KEY = 'kobun330_v108_paused_session_v1';
+const KOBUN_GAS_URL_KEY = 'kobun_gas_api_url_v1';
+const SHARED_TASK_TIMER_GAS_KEY = 'kt_gas_api_url_v1';
+const KOBUN_PENDING_LOGS_KEY = 'kobun_pending_logs_v1';
+const KOBUN_CARRY_KEY = 'kobun_carry_study_v1';
+
+let kobunGasApiUrl = '';
+let kobunPendingLogs = [];
+let kobunIsFlushing = false;
+
+function getKobunTodayISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function getKobunTimeSlot() {
+  const h = new Date().getHours();
+  if (h < 9) return '朝・学校';
+  if (h < 15 || (h === 15 && new Date().getMinutes() < 30)) return '日中・学校';
+  return '放課後・塾';
+}
+
+function loadKobunGasConfig() {
+  try {
+    const own = (localStorage.getItem(KOBUN_GAS_URL_KEY) || '').trim();
+    const shared = (localStorage.getItem(SHARED_TASK_TIMER_GAS_KEY) || '').trim();
+    kobunGasApiUrl = own || shared;
+    const rawPending = localStorage.getItem(KOBUN_PENDING_LOGS_KEY);
+    kobunPendingLogs = rawPending ? (JSON.parse(rawPending) || []) : [];
+    if (!Array.isArray(kobunPendingLogs)) kobunPendingLogs = [];
+  } catch (e) {
+    kobunPendingLogs = [];
+  }
+  updateKobunGasUI();
+}
+
+function saveKobunPendingLogs() {
+  try { localStorage.setItem(KOBUN_PENDING_LOGS_KEY, JSON.stringify(kobunPendingLogs)); } catch (e) {}
+}
+
+function loadKobunCarry() {
+  const today = getKobunTodayISO();
+  const empty = { date: today, sec: 0, qCount: 0, okCount: 0, rtSumMs: 0, ranges: [] };
+  try {
+    const raw = localStorage.getItem(KOBUN_CARRY_KEY);
+    if (!raw) return empty;
+    const obj = JSON.parse(raw);
+    if (!obj || obj.date !== today) return empty;
+    return {
+      date: today,
+      sec: Math.max(0, Number(obj.sec) || 0),
+      qCount: Math.max(0, Number(obj.qCount) || 0),
+      okCount: Math.max(0, Number(obj.okCount) || 0),
+      rtSumMs: Math.max(0, Number(obj.rtSumMs) || 0),
+      ranges: Array.isArray(obj.ranges) ? obj.ranges.slice(0, 5) : []
+    };
+  } catch (e) {
+    return empty;
+  }
+}
+
+function saveKobunCarry(obj) {
+  try { localStorage.setItem(KOBUN_CARRY_KEY, JSON.stringify(obj)); } catch (e) {}
+}
+
+function clearKobunCarry() {
+  try { localStorage.removeItem(KOBUN_CARRY_KEY); } catch (e) {}
+}
+
+function updateKobunGasUI() {
+  const btn = document.getElementById('gasSyncOpenBtn');
+  const statusEl = document.getElementById('gasSyncStatusText');
+  const carry = loadKobunCarry();
+  if (btn) {
+    if (kobunPendingLogs.length > 0) {
+      btn.textContent = `GAS連携(未送信${kobunPendingLogs.length})`;
+    } else if (kobunGasApiUrl) {
+      btn.textContent = 'GAS連携済';
+    } else {
+      btn.textContent = 'GAS連携';
+    }
+  }
+  if (statusEl) {
+    const urlState = kobunGasApiUrl ? '設定済' : '未設定';
+    const carryTxt = carry.sec > 0 ? ` / 繰越 ${Math.round(carry.sec)}秒(60秒で送信)` : '';
+    statusEl.textContent = `状態: ${urlState} / 未送信ログ: ${kobunPendingLogs.length}件${carryTxt}`;
+  }
+}
+
+function flushKobunGasLogs(useSilent) {
+  if (kobunIsFlushing || kobunPendingLogs.length === 0 || !kobunGasApiUrl || navigator.onLine === false) {
+    updateKobunGasUI();
+    return;
+  }
+  kobunIsFlushing = true;
+  updateKobunGasUI();
+  const payload = kobunPendingLogs[0];
+  const bodyStr = JSON.stringify(payload);
+  fetch(kobunGasApiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: bodyStr,
+    redirect: 'follow',
+    keepalive: bodyStr.length < 60000
+  })
+    .then(r => r.json())
+    .then(res => {
+      if (res && res.ok) {
+        kobunPendingLogs.shift();
+        saveKobunPendingLogs();
+        kobunIsFlushing = false;
+        updateKobunGasUI();
+        if (kobunPendingLogs.length > 0) {
+          flushKobunGasLogs(useSilent);
+        } else if (!useSilent && typeof showToast === 'function') {
+          showToast('タスクタイマーへ自動記録しました');
+        }
+      } else {
+        kobunIsFlushing = false;
+        updateKobunGasUI();
+      }
+    })
+    .catch(() => {
+      kobunIsFlushing = false;
+      updateKobunGasUI();
+    });
+}
+
+function commitExplainReadingTime() {
+  if (!session || !session.answered || !session.answeredAtMs) return;
+  const readMs = Math.min(30000, Math.max(0, Math.round(performance.now() - session.answeredAtMs)));
+  session.activeMs = (session.activeMs || 0) + readMs;
+  session.answeredAtMs = 0;
+}
+
+function flushCurrentSessionStudyToGas(reason) {
+  if (!session) return;
+  commitExplainReadingTime();
+  const rawSec = Math.round((session.activeMs || 0) / 1000);
+  const deltaQ = Math.max(0, (session.results ? session.results.length : 0) - (session.loggedResultCount || 0));
+  if (rawSec <= 0 && deltaQ <= 0) return;
+
+  const newResults = (session.results || []).slice(session.loggedResultCount || 0);
+  const okDelta = newResults.filter(r => r.isCorrect).length;
+  const rtSumDelta = newResults.reduce((s, r) => s + (Number(r.rtMs) || 0), 0);
+  const curTitle = String(session.title || '古文演習').trim();
+  const isTrap = session.mode === 'trap';
+
+  // Reset delta counters immediately to prevent double counting
+  session.activeMs = 0;
+  session.loggedResultCount = session.results ? session.results.length : 0;
+  const sid = session.gasSessionId || ('kb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6));
+  session.gasSessionId = 'kb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+
+  const carry = loadKobunCarry();
+  const totalSec = carry.sec + rawSec;
+  const totalQ = carry.qCount + deltaQ;
+  const totalOk = carry.okCount + okDelta;
+  const totalRtMs = carry.rtSumMs + rtSumDelta;
+  const ranges = carry.ranges.slice();
+  if (curTitle && !ranges.includes(curTitle)) ranges.push(curTitle);
+
+  if (totalSec < 60) {
+    saveKobunCarry({
+      date: getKobunTodayISO(),
+      sec: totalSec,
+      qCount: totalQ,
+      okCount: totalOk,
+      rtSumMs: totalRtMs,
+      ranges: ranges.slice(-3)
+    });
+    updateKobunGasUI();
+    return;
+  }
+
+  clearKobunCarry();
+  const nowD = new Date();
+  const loggedAt = `${String(nowD.getHours()).padStart(2, '0')}:${String(nowD.getMinutes()).padStart(2, '0')}`;
+  const rangeLabel = ranges.join('・') || curTitle;
+  const avgRtStr = totalQ > 0 ? (totalRtMs / totalQ / 1000).toFixed(1) + '秒' : '--';
+  const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  const logEntry = {
+    date: getKobunTodayISO(),
+    loggedAt,
+    timeSlot: getKobunTimeSlot(),
+    order: 99,
+    subject: '国語',
+    materialName: '古文対話帖',
+    range: rangeLabel,
+    purposeTag: '【古文アプリ自動記録】',
+    targetSec: isTrap ? (session.trapDurationSec || 180) : totalSec,
+    actualSec: totalSec,
+    stepSummary: `実測${mm}:${ss} / ${totalQ}問中${totalOk}問正解 (平均RT ${avgRtStr})`,
+    sessionId: sid
+  };
+  kobunPendingLogs.push(logEntry);
+  saveKobunPendingLogs();
+  updateKobunGasUI();
+  flushKobunGasLogs(reason === 'background');
+}
 
     const STORY_SCENES = [
       { id: 's01', no: 1, work: 'taketori', seal: '竹', title: '光る竹と五人の求婚者', sub: '竹取の翁・かぐや姫｜発見から難題の提示まで', wordIds: ['w006', 'w003', 'w004', 'w007', 'w073', 'w045'] },
@@ -1402,6 +1605,10 @@ const WORKS = {
         transitionLock: false,
         chosenConf: 'neutral',
         turnStartMs: 0,
+        answeredAtMs: 0,
+        activeMs: 0,
+        loggedResultCount: Array.isArray(cfg.initialResults) ? cfg.initialResults.length : 0,
+        gasSessionId: 'kb_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
         currentTurn: null,
         results: Array.isArray(cfg.initialResults) ? cfg.initialResults : []
       };
@@ -1654,6 +1861,8 @@ const WORKS = {
       session.answered = true;
 
       const rtMs = Math.max(200, Math.round(performance.now() - session.turnStartMs));
+      session.activeMs = (session.activeMs || 0) + Math.min(60000, Math.max(500, rtMs));
+      session.answeredAtMs = performance.now();
       const rtSecStr = (rtMs / 1000).toFixed(1);
       const item = session.queue[session.index];
       const isGram = item.itemType === 'grammar';
@@ -1926,6 +2135,7 @@ const WORKS = {
     function advanceTurn() {
       closeCultureNoteSheet();
       if (!session || !session.answered || session.transitionLock) return;
+      commitExplainReadingTime();
       session.transitionLock = true;
       session.index += 1;
       renderCurrentTurn();
@@ -1937,6 +2147,7 @@ const WORKS = {
     function showResults() {
       clearModeTimers();
       clearPausedSession();
+      flushCurrentSessionStudyToGas('complete');
       switchView('result');
 
       document.getElementById('headerIcon').textContent = '結';
@@ -2027,6 +2238,7 @@ const WORKS = {
     }
 
     function exitChatSession(saveProgress) {
+      flushCurrentSessionStudyToGas('exit');
       if (saveProgress) savePausedSession();
       const ret = session && session.returnView === 'episode' && currentWorkId
         ? 'episode'
@@ -2305,12 +2517,14 @@ const WORKS = {
         leaveModal.classList.add('hidden');
         resetModal.classList.add('hidden');
         scienceModal.classList.add('hidden');
+        const gm = document.getElementById('gasSyncModal'); if (gm) gm.classList.add('hidden');
         document.getElementById('storyPickerModal').classList.add('hidden');
         return;
       }
       const anyModalOpen = !leaveModal.classList.contains('hidden')
         || !resetModal.classList.contains('hidden')
         || !scienceModal.classList.contains('hidden')
+        || !document.getElementById('gasSyncModal').classList.contains('hidden')
         || !document.getElementById('storyPickerModal').classList.contains('hidden')
         || !document.getElementById('chatSettingsSheet').classList.contains('hidden')
         || !document.getElementById('cultureNoteSheet').classList.contains('hidden');
@@ -2342,6 +2556,53 @@ const WORKS = {
       } catch (e) {}
 
       loadAll();
+      loadKobunGasConfig();
+      const gasModal = document.getElementById('gasSyncModal');
+      const gasOpenBtn = document.getElementById('gasSyncOpenBtn');
+      const gasCloseBtn = document.getElementById('gasSyncCloseBtn');
+      const gasSaveBtn = document.getElementById('gasSyncSaveBtn');
+      const gasUrlInp = document.getElementById('kobunGasUrlInput');
+      if (gasOpenBtn && gasModal) {
+        gasOpenBtn.addEventListener('click', () => {
+          if (gasUrlInp) gasUrlInp.value = kobunGasApiUrl;
+          updateKobunGasUI();
+          gasModal.classList.remove('hidden');
+        });
+      }
+      if (gasCloseBtn && gasModal) {
+        gasCloseBtn.addEventListener('click', () => gasModal.classList.add('hidden'));
+      }
+      if (gasModal) {
+        gasModal.addEventListener('click', e => { if (e.target === gasModal) gasModal.classList.add('hidden'); });
+      }
+      if (gasSaveBtn && gasUrlInp && gasModal) {
+        gasSaveBtn.addEventListener('click', () => {
+          const nextUrl = gasUrlInp.value.trim();
+          kobunGasApiUrl = nextUrl;
+          try {
+            if (nextUrl) localStorage.setItem(KOBUN_GAS_URL_KEY, nextUrl);
+            else localStorage.removeItem(KOBUN_GAS_URL_KEY);
+          } catch (e) {}
+          gasModal.classList.add('hidden');
+          updateKobunGasUI();
+          if (nextUrl) {
+            flushKobunGasLogs(false);
+            showToast('GAS連携URLを保存しました');
+          } else {
+            showToast('GAS連携URLを解除しました');
+          }
+        });
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          flushCurrentSessionStudyToGas('background');
+        } else {
+          flushKobunGasLogs(true);
+        }
+      });
+      window.addEventListener('pagehide', () => flushCurrentSessionStudyToGas('background'));
+      window.addEventListener('online', () => flushKobunGasLogs(true));
+      flushKobunGasLogs(true);
       switchView('home');
 
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
