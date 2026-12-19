@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="古文対話帖" />
   <title>古文対話帖｜単語330語＋共テ文法50問</title>
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
-  <link rel="stylesheet" href="./style.css?v=108r13" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=108r16" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=108r16" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=108r16" />
+  <link rel="stylesheet" href="./style.css?v=108r16" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -327,7 +327,7 @@
             単語JSON追加
             <input id="addWordsInput" type="file" accept="application/json" class="hidden" />
           </label>
-          <button id="gasSyncOpenBtn" type="button" class="link-action">GAS連携</button>
+          <button id="gasSyncBtn" type="button" class="link-action">GAS連携</button>
           <button id="exportBtn" type="button" class="link-action">記録を書き出す</button>
           <label class="link-action">
             読み込む
@@ -575,19 +575,6 @@
     </div>
   </div>
 
-  <!-- GAS Sync Modal -->
-  <div id="gasSyncModal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3 class="font-mincho modal-title">タスクタイマー GAS連携</h3>
-      <p id="gasSyncStatusText" class="modal-desc">未設定（URLを1回登録すると学習時間を自動記録します）</p>
-      <input id="kobunGasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c5bca9;border-radius:8px;background:#fcfaf5;color:#1f2937;font-size:14px;margin-bottom:12px;" />
-      <div class="modal-actions">
-        <button id="gasSyncCloseBtn" type="button" class="btn-outline-ink">閉じる</button>
-        <button id="gasSyncSaveBtn" type="button" class="btn-solid-red">保存して同期</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Reset Modal -->
   <div id="resetModal" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -650,6 +637,30 @@
     </div>
   </div>
 
-  <script src="./app.js?v=108r13"></script>
+
+  <!-- GAS Auto-Sync Modal -->
+  <div id="gasSyncModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 class="font-mincho modal-title">タスクタイマー（GAS）自動連携</h3>
+      <p class="modal-desc">古文対話帖のアクティブ学習時間（1問上限：解答60秒＋解説30秒）を自動で集計し、累計60秒以上で『タイマー実行ログ』とHabits Firstへ送信します。</p>
+      <div class="sci-item" id="gasSyncStatusBox">
+        <strong>連携状態</strong>
+        <div id="gasSyncStatusText">未設定</div>
+        <div id="gasSyncCarryText" style="margin-top:4px;font-size:12px;opacity:0.85;">本日繰越：0秒 ／ 未送信キュー：0件</div>
+      </div>
+      <div style="margin-top:12px;">
+        <label for="gasUrlInput" style="display:block;font-size:12px;margin-bottom:4px;font-weight:600;">GAS WebアプリURL（タスクタイマーと共通）</label>
+        <input id="gasUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid rgba(30,51,75,0.22);border-radius:8px;background:#fff;font-size:13px;" />
+      </div>
+      <div class="modal-actions" style="flex-wrap:wrap;gap:8px;margin-top:14px;">
+        <button id="gasSyncCloseBtn" type="button" class="btn-outline-ink">閉じる</button>
+        <button id="gasSyncRetryBtn" type="button" class="btn-outline-ink">未送信を再送</button>
+        <button id="gasSyncClearBtn" type="button" class="btn-outline-ink" style="color:#a6332b;border-color:rgba(166,51,43,0.35);">解除</button>
+        <button id="gasSyncSaveBtn" type="button" class="btn-primary">URLを保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=108r16"></script>
 </body>
 </html>
