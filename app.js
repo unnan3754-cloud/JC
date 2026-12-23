@@ -93,6 +93,10 @@ const WORKS = {
     const STORAGE_RESUME_KEY = 'kobun330_v108_unified_resume';
     const STORAGE_STORY_DONE_KEY = 'kobun330_v108_story_done_v1';
     const STORAGE_PAUSED_SESSION_KEY = 'kobun330_v108_paused_session_v1';
+    const STORAGE_DECKS_KEY = 'kobun330_v108_passage_decks_v1';
+    let passageDecks = [];
+    let currentDeckId = null;
+    let draftExtractState = null;
 
     const STORY_SCENES = [
       { id: 's01', no: 1, work: 'taketori', seal: '竹', title: '光る竹と五人の求婚者', sub: '竹取の翁・かぐや姫｜発見から難題の提示まで', wordIds: ['w006', 'w003', 'w004', 'w007', 'w073', 'w045'] },
@@ -638,6 +642,8 @@ const WORKS = {
     const cultureView = document.getElementById('cultureView');
     const chatView = document.getElementById('chatView');
     const resultView = document.getElementById('resultView');
+    const passageView = document.getElementById('passageView');
+    const deckDetailView = document.getElementById('deckDetailView');
     const domainTabs = document.getElementById('domainTabs');
 
     function updateHeaderBadges() {
@@ -728,13 +734,15 @@ const WORKS = {
       cultureView.classList.toggle('hidden', view !== 'culture');
       chatView.classList.toggle('hidden', !isChat);
       resultView.classList.toggle('hidden', view !== 'result');
+      passageView.classList.toggle('hidden', view !== 'passage');
+      deckDetailView.classList.toggle('hidden', view !== 'deckDetail');
       domainTabs.classList.toggle('hidden', view !== 'home');
 
-      const showBack = (view === 'episode' || view === 'result' || view === 'culture');
+      const showBack = (view === 'episode' || view === 'result' || view === 'culture' || view === 'passage' || view === 'deckDetail');
       document.getElementById('headerBackArrow').classList.toggle('hidden', !showBack);
       document.getElementById('headerIcon').classList.toggle('hidden', showBack);
       const hdrStats = document.getElementById('headerStats');
-      if (hdrStats) hdrStats.classList.toggle('hidden', view === 'result' || view === 'culture');
+      if (hdrStats) hdrStats.classList.toggle('hidden', view === 'result' || view === 'culture' || view === 'passage' || view === 'deckDetail');
 
       if (!isChat) window.scrollTo(0, 0);
       if (view === 'home') {
@@ -826,6 +834,7 @@ const WORKS = {
       document.getElementById('countYellow').textContent = ws.yellow;
       document.getElementById('countGreen').textContent = ws.green;
       document.getElementById('homeMasteryBar').style.width = `${ws.total ? Math.round((ws.green / ws.total) * 100) : 0}%`;
+      renderDeckList();
       document.getElementById('statDueToday').textContent = `${ws.dueToday} 語`;
       document.getElementById('statFluency').textContent = ws.totalCorrects > 0 ? `${Math.round((ws.fastCorrects / ws.totalCorrects) * 100)}%` : '--';
       document.getElementById('statHyper').textContent = `${ws.totalHyper} 回`;
@@ -1856,6 +1865,7 @@ const WORKS = {
           </div>
           ${cleanScene ? `<div class="scene-context">${cleanScene}</div>` : ''}
           <div class="dlg-box font-mincho">「${session.currentTurn.spokenHtml}」</div>
+          ${session.deckSnippets && session.deckSnippets[d.id] ? `<div class="deck-context-box font-mincho"><span class="deck-context-label">模試・本文</span>${formatSnippetHtml(session.deckSnippets[d.id], session.deckMatchedTexts && session.deckMatchedTexts[d.id])}</div>` : ''}
           <div class="dlg-prompt">${session.currentTurn.promptText}</div>
         </article>
       `;
@@ -2150,6 +2160,7 @@ const WORKS = {
               </div>
             </div>
             <div class="note-trans"><strong>訳：</strong>${transText}</div>
+            ${session.deckSnippets && session.deckSnippets[d.id] ? `<div class="deck-context-box font-mincho"><span class="deck-context-label">模試・本文</span>${formatSnippetHtml(session.deckSnippets[d.id], session.deckMatchedTexts && session.deckMatchedTexts[d.id])}</div>` : ''}
             ${wordCultureHybridHtml}
           `;
         } else {
@@ -2159,6 +2170,7 @@ const WORKS = {
             </div>
             ${d.core ? `<div class="note-core"><span class="core-label">核</span>${d.core}</div>` : ''}
             <div class="note-trans"><strong>訳：</strong>${transText}</div>
+            ${session.deckSnippets && session.deckSnippets[d.id] ? `<div class="deck-context-box font-mincho"><span class="deck-context-label">模試・本文</span>${formatSnippetHtml(session.deckSnippets[d.id], session.deckMatchedTexts && session.deckMatchedTexts[d.id])}</div>` : ''}
             ${wordCultureHybridHtml}
           `;
         }
@@ -2317,9 +2329,12 @@ const WORKS = {
       }
       const ret = session && session.returnView === 'episode' && currentWorkId
         ? 'episode'
-        : (session && session.returnView === 'culture' ? 'culture' : 'home');
+        : (session && session.returnView === 'deckDetail' && currentDeckId
+          ? 'deckDetail'
+          : (session && session.returnView === 'culture' ? 'culture' : 'home'));
       session = null;
       if (ret === 'episode' && currentWorkId) openWorkEpisodes(currentWorkId);
+      else if (ret === 'deckDetail' && currentDeckId) openDeckDetail(currentDeckId);
       else if (ret === 'culture') openCultureView();
       else switchView('home');
     }
@@ -2615,6 +2630,814 @@ const WORKS = {
       }
     });
 
+
+    // ========================================================================
+    // PASSAGE-TO-DECK MODULE (v108-r17: Offline Conjugation/Alias + JSON Import)
+    // ========================================================================
+    const KOBUN_ALIASES = {
+      'をかし': ['可笑し'],
+      'あはれなり': ['哀れなり', '哀れ'],
+      'うつくし': ['美し'],
+      'あやし': ['怪し'],
+      'かなし': ['悲し', '愛し'],
+      'めでたし': ['目出たし', '愛でたし'],
+      'はかなし': ['儚し'],
+      'あさまし': ['浅まし'],
+      'いみじ': ['忌みじ'],
+      'ゆかし': ['床し'],
+      'かたじけなし': ['忝し', '辱し'],
+      'はづかし': ['恥づかし', '恥ずかし'],
+      'ありがたし': ['有り難し', '有難し'],
+      'おぼつかなし': ['覚束なし'],
+      'こころにくし': ['心にくし', '心憎し'],
+      '心にくし': ['こころにくし', '心憎し'],
+      '心づきなし': ['こころづきなし'],
+      '心もとなし': ['こころもとなし'],
+      '心やすし': ['こころやすし', '心安し'],
+      '心ぼそし': ['こころぼそし', '心細し'],
+      '心ぐるし': ['こころぐるし', '心苦し'],
+      '心づよし': ['こころづよし', '心強し'],
+      '心ばせあり': ['こころばせあり'],
+      'うらめし': ['恨めし'],
+      'くちをし': ['口惜し'],
+      'やさし': ['優し'],
+      'めざまし': ['目覚まし'],
+      'いとほし': ['愛ほし'],
+      'うとまし': ['疎まし'],
+      'おそろし': ['恐ろし'],
+      'くるし': ['苦し'],
+      'さびし': ['寂し'],
+      'すさまじ': ['凄まじ'],
+      'たのもし': ['頼もし'],
+      'なつかし': ['懐かし'],
+      'ねたし': ['妬し'],
+      'めづらし': ['珍し'],
+      'わづらはし': ['煩はし'],
+      'わびし': ['侘びし'],
+      'あぢきなし': ['味気なし'],
+      'おとなし': ['大人し'],
+      'かたはらいたし': ['傍ら痛し', '片腹痛し'],
+      'さりげなし': ['然り気なし'],
+      'つれなし': ['強面し'],
+      'びんなし': ['便なし'],
+      'むつまじ': ['睦まじ'],
+      'おどろく': ['驚く'],
+      'しのぶ': ['忍ぶ', '偲ぶ'],
+      'まどふ': ['惑ふ', '迷ふ'],
+      'ののしる': ['罵る'],
+      'ながむ': ['眺む'],
+      'おぼゆ': ['覚ゆ', '思ほゆ', 'おもほゆ'],
+      'たのむ': ['頼む'],
+      'わたる': ['渡る'],
+      'いだく': ['抱く'],
+      'ねんず': ['念ず'],
+      'あざむく': ['欺く'],
+      'ぐす': ['具す'],
+      '遊ぶ': ['あそぶ'],
+      'あつらふ': ['誂ふ'],
+      'あなづる': ['侮る'],
+      'いそぐ': ['急ぐ'],
+      'いとふ': ['厭ふ'],
+      'うたがふ': ['疑ふ'],
+      'うらむ': ['恨む'],
+      'おくる': ['後る', '遅る'],
+      'おとづる': ['訪る', '音づる'],
+      'かこつ': ['託つ'],
+      'かたらふ': ['語らふ'],
+      'ことわる': ['断る', '理る'],
+      'しのぐ': ['凌ぐ'],
+      'すぐす': ['過ぐす'],
+      'たづぬ': ['尋ぬ', '訪ぬ'],
+      'ちぎる': ['契る'],
+      'なぐさむ': ['慰む'],
+      'あきらむ': ['明らむ', '諦む'],
+      'あつまる': ['集まる'],
+      'あらがふ': ['争ふ'],
+      'いどむ': ['挑む'],
+      'うしなふ': ['失ふ'],
+      'うらやむ': ['羨む'],
+      'おしはかる': ['推し量る'],
+      'おどろかす': ['驚かす'],
+      'おもひたつ': ['思ひ立つ'],
+      'かへりみる': ['顧みる', '省みる'],
+      'くゆ': ['悔ゆ'],
+      'けづる': ['削る', '梳る'],
+      'こころみる': ['試みる'],
+      'さだむ': ['定む'],
+      'さとる': ['悟る'],
+      'しりぞく': ['退く'],
+      'すさぶ': ['荒ぶ', '遊ぶ'],
+      'たがふ': ['違ふ'],
+      'なずらふ': ['準ふ'],
+      'はばかる': ['憚る'],
+      'ほのめかす': ['仄めかす'],
+      'まぎる': ['紛る'],
+      'もてなす': ['持て成す'],
+      '奏す': ['そうす'],
+      '啓す': ['けいす'],
+      'まゐる': ['参る', '参ゐる'],
+      'まかづ': ['罷づ', '退づ'],
+      'たまはる': ['賜る', '給はる', '賜はる'],
+      'つかうまつる': ['仕うまつる', '仕う奉る'],
+      '奉る': ['たてまつる'],
+      'きこゆ': ['聞こゆ', '聞ゆ'],
+      'さぶらふ': ['候ふ', '侍ふ'],
+      'まうづ': ['詣づ'],
+      'まうす': ['申す'],
+      'うけたまはる': ['承る'],
+      'きこえさす': ['聞こえさす', '聞えさす'],
+      'まかりいづ': ['罷り出づ'],
+      'まかりかへる': ['罷り帰る'],
+      '拝す': ['はいす'],
+      'かしこまる': ['畏まる'],
+      'たまふ': ['給ふ', '賜ふ'],
+      'まかりまうす': ['罷り申す'],
+      'おほとのごもる': ['大殿籠る', '大殿籠もる'],
+      '聞こし召す': ['きこしめす', '聞し召す'],
+      '仰す': ['おほす'],
+      '渡る': ['わたる'],
+      'おぼす': ['思す', '思ほす', 'おほす'],
+      'おはす': ['御座す', 'おはします'],
+      'のたまふ': ['宣ふ', 'の給ふ', 'のたまはす'],
+      '御覧ず': ['ごらんず'],
+      'めす': ['召す'],
+      'まゐらす': ['参らす'],
+      'おほせらる': ['仰せらる'],
+      'います': ['坐す', '在す'],
+      'まします': ['坐します'],
+      'みそなはす': ['見そなはす'],
+      'しろしめす': ['知ろし召す', '領し召す'],
+      'おほしめす': ['思し召す', 'おぼしめす'],
+      '遊ばす': ['あそばす'],
+      'おほせくだす': ['仰せ下す'],
+      'やがて': ['軈て'],
+      'おほかた': ['大方'],
+      'さらに': ['更に'],
+      'かつて': ['曾て', '嘗て'],
+      'なほ': ['尚', '猶'],
+      'つゆ': ['露'],
+      'ゆめ': ['努'],
+      'いかで': ['如何で'],
+      'など': ['何ど'],
+      'すなはち': ['即ち', '則ち'],
+      'かならず': ['必ず'],
+      'おのづから': ['自ら'],
+      'おほよそ': ['凡そ'],
+      'かねて': ['予て'],
+      'きはめて': ['極めて'],
+      'ただ': ['只', '唯'],
+      'あまた': ['数多'],
+      'かくて': ['斯くて']
+    };
+
+    const NIDAN_E_VERBS = new Set([
+      'おぼゆ', '覚ゆ', '思ほゆ', 'おもほゆ',
+      'きこゆ', '聞こゆ', '聞ゆ',
+      'きこえさす', '聞こえさす', '聞えさす',
+      'まかづ', '罷づ', '退づ',
+      'まうづ', '詣づ',
+      'まかりいづ', '罷り出づ',
+      'ながむ', '眺む',
+      'おくる', '後る', '遅る',
+      'おとづる', '訪る', '音づる',
+      'たづぬ', '尋ぬ', '訪ぬ',
+      'あきらむ', '明らむ', '諦む',
+      'さだむ', '定む',
+      'まぎる', '紛る',
+      'まゐらす', '参らす',
+      '仰す', 'おほす',
+      'おほせらる', '仰せらる',
+      'なぐさむ', '慰む'
+    ]);
+
+    const NIDAN_I_VERBS = new Set(['くゆ', '悔ゆ', 'うらむ', '恨む', 'しのぶ', '忍ぶ', '偲ぶ', 'すぐす']);
+    const SA_HEN_VERBS = new Set([
+      'ねんず', '念ず', 'ぐす', '具す',
+      '奏す', 'そうす', '啓す', 'けいす', '拝す', 'はいす',
+      '言上す', '見参す', '参上す', '拝見す', '拝領す', '進上す',
+      '御覧ず', 'ごらんず', 'おはす', '御座す', 'ちかまさりす'
+    ]);
+    const KAMI_ICHIDAN_VERBS = new Set(['かへりみる', '顧みる', '省みる', 'こころみる', '試みる']);
+
+    const ROW_CONJ = {
+      'く': ['か', 'き', 'く', 'け', 'い'],
+      'ぐ': ['が', 'ぎ', 'ぐ', 'げ', 'い'],
+      'す': ['さ', 'し', 'す', 'せ'],
+      'つ': ['た', 'ち', 'つ', 'て', 'っ'],
+      'ぬ': ['な', 'に', 'ぬ', 'ね'],
+      'ふ': ['は', 'ひ', 'ふ', 'へ', 'う', 'っ'],
+      'ぶ': ['ば', 'び', 'ぶ', 'べ', 'ん', 'う'],
+      'む': ['ま', 'み', 'む', 'め', 'ん', 'う'],
+      'る': ['ら', 'り', 'る', 'れ', 'っ']
+    };
+    const E_END_MAP = {
+      'ゆ': ['え', 'ゆ', 'ゆる', 'ゆれ', 'えよ'],
+      'づ': ['で', 'づ', 'づる', 'づれ', 'でよ'],
+      'む': ['め', 'む', 'むる', 'むれ', 'めよ'],
+      'る': ['れ', 'る', 'るる', 'るれ', 'れよ'],
+      'ぬ': ['ね', 'ぬ', 'ぬる', 'ぬれ', 'ねよ'],
+      'す': ['せ', 'す', 'する', 'すれ', 'せよ'],
+      'ふ': ['へ', 'ふ', 'ふる', 'ふれ', 'へよ']
+    };
+    const I_END_MAP = {
+      'ゆ': ['い', 'ゆ', 'ゆる', 'ゆれ', 'いよ'],
+      'む': ['み', 'む', 'むる', 'むれ', 'みよ'],
+      'ぶ': ['び', 'ぶ', 'ぶる', 'ぶれ', 'びよ']
+    };
+
+    function stripWordNote(rawWord) {
+      return String(rawWord || '').replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+    }
+
+    function expandConjugations(base, slot, sampleForm) {
+      const forms = new Set([base]);
+      if (!base) return [];
+      if (base.endsWith('あり')) {
+        const stem = base.slice(0, -2);
+        ['あら', 'あり', 'ある', 'あれ'].forEach(e => forms.add(stem + e));
+        return Array.from(forms);
+      }
+      if (base.endsWith('ず') && !SA_HEN_VERBS.has(base)) {
+        const stem = base.slice(0, -1);
+        ['ず', 'ぬ', 'ね', 'ざら', 'ざり', 'ざる', 'ざれ'].forEach(e => forms.add(stem + e));
+        return Array.from(forms);
+      }
+      if (base.endsWith('給ふ')) {
+        const stem = base.slice(0, -2);
+        ['給は', '給ひ', '給ふ', '給へ', 'たまは', 'たまひ', 'たまふ', 'たまへ'].forEach(e => forms.add(stem + e));
+        return Array.from(forms);
+      }
+      if (slot === 'mod_noun') {
+        if (base.endsWith('なり')) {
+          const stem = base.slice(0, -2);
+          if (stem.length >= 2) ['なら', 'なり', 'に', 'なる', 'なれ'].forEach(e => forms.add(stem + e));
+          return Array.from(forms);
+        }
+        if (base.endsWith('たり')) {
+          const stem = base.slice(0, -2);
+          if (stem.length >= 2) ['たら', 'たり', 'と', 'たる', 'たれ'].forEach(e => forms.add(stem + e));
+          return Array.from(forms);
+        }
+        if (base.endsWith('じ')) {
+          const stem = base.slice(0, -1);
+          ['じ', 'じく', 'じき', 'じけ', 'じう', 'じから', 'じかり', 'じかる', 'じかれ'].forEach(e => forms.add(stem + e));
+          return Array.from(forms);
+        }
+        if (base.endsWith('し')) {
+          const isShiku = (sampleForm && sampleForm.endsWith('しき')) || base.endsWith('かし') || base.endsWith('まし') || base.endsWith('ばし') || base.endsWith('らし');
+          const stem = base.slice(0, -1);
+          const list = isShiku
+            ? ['し', 'しく', 'しき', 'しけ', 'しう', 'しから', 'しかり', 'しかる', 'しかれ']
+            : ['し', 'く', 'き', 'け', 'う', 'から', 'かり', 'かる', 'かれ'];
+          list.forEach(e => forms.add(stem + e));
+          return Array.from(forms);
+        }
+      }
+      if (slot === 'verb' || slot === 'keigo_kenjo' || slot === 'keigo_sonkei') {
+        if (SA_HEN_VERBS.has(base)) {
+          const isZu = base.endsWith('ず');
+          const stem = base.slice(0, -1);
+          (isZu ? ['ぜ', 'じ', 'ず', 'ずる', 'ずれ', 'ぜよ'] : ['せ', 'し', 'す', 'する', 'すれ', 'せよ']).forEach(e => forms.add(stem + e));
+          if (base === 'おはす' || base === '御座す') {
+            ['おはし', 'おはす', 'おはする', 'おはすれ', 'おはしまし', 'おはします', 'おはしまさ', 'おはしませ'].forEach(f => forms.add(f));
+          }
+          return Array.from(forms);
+        }
+        if (KAMI_ICHIDAN_VERBS.has(base)) {
+          const stem = base.slice(0, -2);
+          ['み', 'みる', 'みれ', 'みよ'].forEach(e => forms.add(stem + e));
+          return Array.from(forms);
+        }
+        const last = base.slice(-1);
+        const stem = base.slice(0, -1);
+        if (NIDAN_E_VERBS.has(base) && E_END_MAP[last]) E_END_MAP[last].forEach(e => forms.add(stem + e));
+        if (NIDAN_I_VERBS.has(base) && I_END_MAP[last]) I_END_MAP[last].forEach(e => forms.add(stem + e));
+        if (ROW_CONJ[last]) ROW_CONJ[last].forEach(e => forms.add(stem + e));
+        if (base === 'たまふ' || base === '給ふ') ['へ', 'ふる', 'ふれ'].forEach(e => forms.add(stem + e));
+      }
+      return Array.from(forms);
+    }
+
+    let cachedMatchEntries = null;
+    let cachedBankLen = -1;
+
+    function getMatchEntries() {
+      if (cachedMatchEntries && cachedBankLen === WORD_BANK.length) return cachedMatchEntries;
+      const entries = [];
+      WORD_BANK.forEach(w => {
+        const clean = stripWordNote(w.word);
+        if (!clean) return;
+        const bases = new Set([clean]);
+        if (KOBUN_ALIASES[clean]) KOBUN_ALIASES[clean].forEach(a => bases.add(a));
+        if (KOBUN_ALIASES[w.word]) KOBUN_ALIASES[w.word].forEach(a => bases.add(a));
+        if (w.form) {
+          const cleanForm = stripWordNote(w.form);
+          if (cleanForm && cleanForm.length >= 2) bases.add(cleanForm);
+        }
+        const keys = new Set();
+        bases.forEach(b => expandConjugations(b, w.slot, w.form).forEach(k => { if (k && k.length >= 1) keys.add(k); }));
+        if (w.word.includes('下二段')) {
+          Array.from(keys).forEach(k => { if (!/(たまへ|たまふる|たまふれ|給へ|給ふる|給ふれ)$/.test(k)) keys.delete(k); });
+        }
+        if (w.word.includes('（尊敬）')) {
+          keys.clear();
+          ['奉らせ給ふ', '奉らせ給ひ', '奉らせ給へ'].forEach(k => keys.add(k));
+        }
+        keys.forEach(k => {
+          const isAllHira = /^[ぁ-んー]+$/.test(k);
+          entries.push({ key: k, len: k.length, wordId: w.id, strictBoundary: isAllHira && k.length <= 2 });
+        });
+      });
+      entries.sort((a, b) => b.len - a.len);
+      cachedMatchEntries = entries;
+      cachedBankLen = WORD_BANK.length;
+      return entries;
+    }
+
+    function isHiraganaChar(ch) { return !!ch && /^[ぁ-ん]$/.test(ch); }
+
+    function extractWordsFromPassage(rawText) {
+      const text = String(rawText || '').trim();
+      if (!text) return { hits: [], spans: [] };
+      const entries = getMatchEntries();
+      const used = new Uint8Array(text.length);
+      const spans = [];
+      const firstHitByWord = new Map();
+
+      for (let i = 0; i < entries.length; i++) {
+        const ent = entries[i];
+        let pos = 0;
+        while (pos <= text.length - ent.len) {
+          const idx = text.indexOf(ent.key, pos);
+          if (idx === -1) break;
+          pos = idx + 1;
+
+          let overlap = false;
+          for (let k = idx; k < idx + ent.len; k++) { if (used[k]) { overlap = true; break; } }
+          if (overlap) continue;
+
+          if (ent.strictBoundary) {
+            const prevCh = idx > 0 ? text[idx - 1] : '';
+            const nextCh = idx + ent.len < text.length ? text[idx + ent.len] : '';
+            if (isHiraganaChar(prevCh)) continue;
+            if (ent.len === 1 && !nextCh) continue;
+            if (ent.key === 'え') {
+              const lookahead = text.slice(idx, Math.min(text.length, idx + 18));
+              if (!/(ず|ぬ|ね|じ|で|まじ|かたし|難し)/.test(lookahead)) continue;
+            }
+          }
+
+          for (let k = idx; k < idx + ent.len; k++) used[k] = 1;
+          spans.push({ start: idx, end: idx + ent.len, wordId: ent.wordId, matched: ent.key });
+
+          if (!firstHitByWord.has(ent.wordId) || idx < firstHitByWord.get(ent.wordId).pos) {
+            const sStart = Math.max(0, idx - 14);
+            const sEnd = Math.min(text.length, idx + ent.len + 16);
+            const snippet = ((sStart > 0 ? '…' : '') + text.slice(sStart, sEnd) + (sEnd < text.length ? '…' : '')).replace(/\s+/g, ' ');
+            firstHitByWord.set(ent.wordId, { wordId: ent.wordId, pos: idx, matched: ent.key, snippet, checked: true, customWordObj: null });
+          }
+        }
+      }
+      spans.sort((a, b) => a.start - b.start);
+      const hits = Array.from(firstHitByWord.values()).sort((a, b) => a.pos - b.pos);
+      return { hits, spans };
+    }
+
+    function escapeHtmlSafe(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatSnippetHtml(snippet, matched) {
+      const safe = escapeHtmlSafe(snippet);
+      if (!matched) return safe;
+      const safeM = escapeHtmlSafe(matched);
+      const idx = safe.indexOf(safeM);
+      if (idx === -1) return safe;
+      return safe.slice(0, idx) + '<strong>' + safeM + '</strong>' + safe.slice(idx + safeM.length);
+    }
+
+    function buildHighlightedPassageHtml(text, spans, enabledWordIds) {
+      if (!text) return '';
+      const activeSpans = (spans || []).filter(s => !enabledWordIds || enabledWordIds.has(s.wordId));
+      let out = '', cursor = 0;
+      activeSpans.forEach(s => {
+        if (s.start < cursor) return;
+        out += escapeHtmlSafe(text.slice(cursor, s.start));
+        out += `<mark>${escapeHtmlSafe(text.slice(s.start, s.end))}</mark>`;
+        cursor = s.end;
+      });
+      out += escapeHtmlSafe(text.slice(cursor));
+      return out;
+    }
+
+    function loadPassageDecks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_DECKS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) passageDecks = parsed;
+        }
+      } catch (e) { passageDecks = []; }
+    }
+
+    function savePassageDecks() {
+      try { localStorage.setItem(STORAGE_DECKS_KEY, JSON.stringify(passageDecks)); } catch (e) {}
+    }
+
+    function renderDeckList() {
+      const el = document.getElementById('deckList');
+      if (!el) return;
+      if (!passageDecks.length) { el.innerHTML = ''; return; }
+      el.innerHTML = passageDecks.map(deck => {
+        const validItems = (deck.items || []).filter(it => WORD_MAP[it.wordId]);
+        const total = validItems.length;
+        const green = validItems.filter(it => getState(it.wordId).bucket === 'green').length;
+        const red = validItems.filter(it => getState(it.wordId).bucket === 'red').length;
+        return `
+          <div class="deck-card">
+            <div class="deck-card-info">
+              <div class="deck-card-title font-mincho">${escapeHtmlSafe(deck.title)}</div>
+              <div class="deck-card-meta tabular">${escapeHtmlSafe(deck.createdAt || '')}・${total}語・定着 ${green}/${total}${red > 0 ? `・<span style="color:var(--enji);">要復習 ${red}</span>` : ''}</div>
+            </div>
+            <div class="deck-card-actions">
+              <button type="button" data-play-deck="${deck.deckId}" class="deck-play-sm">回す</button>
+              <button type="button" data-open-deck="${deck.deckId}" class="deck-open-sm">詳細</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      el.querySelectorAll('[data-play-deck]').forEach(btn => btn.addEventListener('click', () => startDeckChat(btn.dataset.playDeck, 'all')));
+      el.querySelectorAll('[data-open-deck]').forEach(btn => btn.addEventListener('click', () => openDeckDetail(btn.dataset.openDeck)));
+    }
+
+    function openPassageCreator(mode = 'extract') {
+      draftExtractState = null;
+      document.getElementById('deckTitleInput').value = '';
+      document.getElementById('passageTextInput').value = '';
+      document.getElementById('passageJsonInput').value = '';
+      document.getElementById('extractResultArea').classList.add('hidden');
+      document.getElementById('passageHighlightBox').classList.add('hidden');
+      document.getElementById('toggleHighlightBtn').textContent = '本文ハイライトを表示';
+      setPassageMode(mode);
+      document.getElementById('headerTitle').textContent = '文章から単語帳';
+      document.getElementById('headerSub').textContent = '模試・過去問の語句を抽出';
+      switchView('passage');
+    }
+
+    function setPassageMode(mode) {
+      const isJson = mode === 'json';
+      document.querySelectorAll('#passageModeTabs .tier-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
+      document.getElementById('passageExtractPanel').classList.toggle('hidden', isJson);
+      document.getElementById('passageJsonPanel').classList.toggle('hidden', !isJson);
+    }
+
+    function renderDraftExtractResult() {
+      if (!draftExtractState) return;
+      const area = document.getElementById('extractResultArea');
+      const items = draftExtractState.items;
+      const checkedCount = items.filter(it => it.checked).length;
+      area.classList.remove('hidden');
+      document.getElementById('extractSummaryText').textContent = `${items.length}語を検出（選択中 ${checkedCount}語）`;
+
+      const toggleBtn = document.getElementById('toggleHighlightBtn');
+      const hlBox = document.getElementById('passageHighlightBox');
+      if (draftExtractState.sourceText && draftExtractState.spans && draftExtractState.spans.length > 0) {
+        toggleBtn.classList.remove('hidden');
+        const enabledIds = new Set(items.filter(it => it.checked).map(it => it.wordId));
+        hlBox.innerHTML = buildHighlightedPassageHtml(draftExtractState.sourceText, draftExtractState.spans, enabledIds);
+      } else {
+        toggleBtn.classList.add('hidden');
+        hlBox.classList.add('hidden');
+      }
+
+      const listEl = document.getElementById('extractedWordList');
+      if (items.length === 0) {
+        listEl.innerHTML = '<div style="padding:14px 4px;font-size:12px;color:var(--ink-muted);">該当する語句が見つかりませんでした。表記を変えて試すか、JSON貼り付けタブで330語外の語を追加してください。</div>';
+        return;
+      }
+
+      listEl.innerHTML = items.map((it, idx) => {
+        const w = it.customWordObj || WORD_MAP[it.wordId];
+        if (!w) return '';
+        const st = getState(w.id);
+        const stLabel = st.bucket === 'green' ? '定着' : st.bucket === 'red' ? '要復習' : '未定着';
+        const stColor = st.bucket === 'green' ? 'var(--matsu)' : st.bucket === 'red' ? 'var(--enji)' : 'var(--ink-muted)';
+        const badge = it.customWordObj
+          ? '<span class="extracted-badge extracted-badge-custom">追加語</span>'
+          : `<span class="extracted-badge">${isKeigo(w) ? keigoShortLabel(w) : '重要度' + w.tier}</span>`;
+        return `
+          <label class="extracted-row">
+            <input type="checkbox" data-draft-idx="${idx}" ${it.checked ? 'checked' : ''} />
+            <div class="extracted-body">
+              <div class="extracted-top">
+                <div>
+                  <span class="extracted-word font-mincho">${escapeHtmlSafe(w.word)}</span>
+                  ${badge}
+                </div>
+                <span style="font-size:11px;color:${stColor};">${stLabel}</span>
+              </div>
+              <div class="extracted-meaning">${escapeHtmlSafe(w.meaning)}</div>
+              ${it.snippet ? `<div class="extracted-snippet font-mincho">${formatSnippetHtml(it.snippet, it.matched)}</div>` : ''}
+            </div>
+          </label>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const i = Number(cb.dataset.draftIdx);
+          draftExtractState.items[i].checked = cb.checked;
+          const cnt = draftExtractState.items.filter(x => x.checked).length;
+          document.getElementById('extractSummaryText').textContent = `${draftExtractState.items.length}語を検出（選択中 ${cnt}語）`;
+          if (draftExtractState.sourceText && draftExtractState.spans) {
+            const enabledIds = new Set(draftExtractState.items.filter(x => x.checked).map(x => x.wordId));
+            document.getElementById('passageHighlightBox').innerHTML = buildHighlightedPassageHtml(draftExtractState.sourceText, draftExtractState.spans, enabledIds);
+          }
+        });
+      });
+    }
+
+    function guessSlotForCustomWord(word) {
+      if (word.endsWith('し') || word.endsWith('じ') || word.endsWith('なり') || word.endsWith('たり')) return 'mod_noun';
+      if (/[くぐすつぬふぶむるゆづ]$/.test(word)) return 'verb';
+      return 'adv';
+    }
+
+    function normalizeCustomWordObj(raw, idx) {
+      const word = String(raw.word || '').trim();
+      const meaning = String(raw.meaning || '').trim();
+      const slot = raw.slot || guessSlotForCustomWord(word);
+      const form = String(raw.form || word).trim();
+      const id = raw.id || `custom_${Date.now()}_${idx}`;
+      let replyTemplate = raw.replyTemplate;
+      if (!replyTemplate) {
+        if (slot === 'mod_noun') replyTemplate = 'まことに{form}ことかな';
+        else if (slot === 'adv') replyTemplate = '{form}さるべきことなり';
+        else replyTemplate = 'ただ今、{form}ところなり';
+      }
+      let kobunSpoken = raw.kobunSpoken || '';
+      if (!kobunSpoken && raw.snippet) {
+        const key = raw.matched || form || word;
+        kobunSpoken = raw.snippet.includes(key) ? raw.snippet.replace(key, '{hl}') : `${raw.snippet}（{hl}）`;
+      }
+      if (!kobunSpoken) kobunSpoken = replyTemplate.replace('{form}', '{hl}');
+      return {
+        id,
+        no: WORD_BANK.length + idx + 1,
+        tier: raw.tier || 'B',
+        word,
+        form,
+        meaning,
+        slot,
+        work: raw.work && WORKS[raw.work] ? raw.work : 'taketori',
+        ep: raw.ep || 1,
+        speaker: raw.speaker || '模試本文',
+        scene: raw.scene || '【模試・追加語】文章から抽出した語句の演習',
+        kobunSpoken,
+        incoming: raw.incoming || `この文脈では「${meaning}」にあたる古文の語句を使いたいのだが。`,
+        situation: raw.situation || `「${meaning}」にあたる古文の表現で返すなら`,
+        replyTemplate,
+        tip: raw.tip || '模試・文章から追加した語句です。本文の用例とセットで定着させましょう。',
+        core: raw.core || ''
+      };
+    }
+
+    function persistCustomWordsIfNeeded(newWords) {
+      if (!newWords.length) return;
+      const existingIds = new Set(WORD_BANK.map(w => w.id));
+      const toAdd = newWords.filter(w => !existingIds.has(w.id));
+      if (!toAdd.length) return;
+      WORD_BANK = [...WORD_BANK, ...toAdd];
+      rebuildWordMap();
+      cachedMatchEntries = null;
+      toAdd.forEach(w => { if (!progress[w.id]) progress[w.id] = defaultState(); });
+      try {
+        const baseIds = new Set(BASE_WORDS.map(w => w.id));
+        localStorage.setItem(STORAGE_CUSTOM_WORDS_KEY, JSON.stringify(WORD_BANK.filter(w => !baseIds.has(w.id))));
+      } catch (e) {}
+      saveAll();
+    }
+
+    function saveDraftDeck(startImmediately) {
+      if (!draftExtractState) return;
+      const selected = draftExtractState.items.filter(it => it.checked);
+      if (selected.length === 0) { showToast('1語以上を選択してください'); return; }
+
+      const newCustomWords = selected.filter(it => it.customWordObj).map(it => it.customWordObj);
+      persistCustomWordsIfNeeded(newCustomWords);
+
+      const today = new Date();
+      const dateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      const rawTitle = document.getElementById('deckTitleInput').value.trim();
+      const title = rawTitle || `模試単語帳 (${today.getMonth() + 1}/${today.getDate()})`;
+
+      const deckId = `deck_${Date.now()}`;
+      const deck = {
+        deckId,
+        title,
+        createdAt: dateStr,
+        sourceText: draftExtractState.sourceText || '',
+        spans: (draftExtractState.spans || []).filter(s => selected.some(it => it.wordId === s.wordId)),
+        items: selected.map(it => ({ wordId: it.wordId, matched: it.matched || '', snippet: it.snippet || '' }))
+      };
+      passageDecks.unshift(deck);
+      savePassageDecks();
+      showToast(`「${title}」（${deck.items.length}語）を保存しました`);
+
+      if (startImmediately) {
+        currentDeckId = deckId;
+        startDeckChat(deckId, 'all');
+      } else {
+        openDeckDetail(deckId);
+      }
+    }
+
+    function openDeckDetail(deckId) {
+      const deck = passageDecks.find(d => d.deckId === deckId);
+      if (!deck) { switchView('home'); return; }
+      currentDeckId = deckId;
+      const validItems = (deck.items || []).filter(it => WORD_MAP[it.wordId]);
+      const g = validItems.filter(it => getState(it.wordId).bucket === 'green').length;
+      const r = validItems.filter(it => getState(it.wordId).bucket === 'red').length;
+
+      document.getElementById('headerTitle').textContent = deck.title;
+      document.getElementById('headerSub').textContent = `収録 ${validItems.length}語・定着 ${g}/${validItems.length}`;
+      document.getElementById('deckDetailTitle').textContent = deck.title;
+      document.getElementById('deckDetailMeta').textContent = `${deck.createdAt || ''}作成・全${validItems.length}語（定着 ${g} / 要復習 ${r}）`;
+
+      const srcWrap = document.getElementById('deckSourceToggleWrap');
+      const srcBox = document.getElementById('deckSourceHighlightBox');
+      const srcBtn = document.getElementById('toggleDeckSourceBtn');
+      if (deck.sourceText) {
+        srcWrap.classList.remove('hidden');
+        srcBox.classList.add('hidden');
+        srcBtn.textContent = '元の本文（ハイライト）を表示';
+        srcBox.innerHTML = buildHighlightedPassageHtml(deck.sourceText, deck.spans || [], null);
+      } else {
+        srcWrap.classList.add('hidden');
+      }
+
+      document.getElementById('deckDetailWordList').innerHTML = validItems.map(it => {
+        const w = WORD_MAP[it.wordId];
+        const st = getState(w.id);
+        const stLabel = st.bucket === 'green' ? '定着' : st.bucket === 'red' ? '要復習' : '未定着';
+        const stColor = st.bucket === 'green' ? 'var(--matsu)' : st.bucket === 'red' ? 'var(--enji)' : 'var(--ink-muted)';
+        return `
+          <div class="extracted-row">
+            <div class="extracted-body">
+              <div class="extracted-top">
+                <div>
+                  <span class="extracted-word font-mincho">${escapeHtmlSafe(w.word)}</span>
+                  <span class="extracted-badge">${isKeigo(w) ? keigoShortLabel(w) : '重要度' + w.tier}</span>
+                </div>
+                <span style="font-size:11px;color:${stColor};font-weight:500;">${stLabel}</span>
+              </div>
+              <div class="extracted-meaning">${escapeHtmlSafe(w.meaning)}</div>
+              ${it.snippet ? `<div class="extracted-snippet font-mincho">${formatSnippetHtml(it.snippet, it.matched)}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+      switchView('deckDetail');
+    }
+
+    function startDeckChat(deckId, mode = 'all') {
+      const deck = passageDecks.find(d => d.deckId === deckId);
+      if (!deck) { showToast('単語帳が見つかりません'); return; }
+      currentDeckId = deckId;
+      const validItems = (deck.items || []).filter(it => WORD_MAP[it.wordId]);
+      if (validItems.length === 0) { showToast('この単語帳に語句がありません'); return; }
+
+      const deckSnippets = {};
+      const deckMatchedTexts = {};
+      validItems.forEach(it => {
+        if (it.snippet) deckSnippets[it.wordId] = it.snippet;
+        if (it.matched) deckMatchedTexts[it.wordId] = it.matched;
+      });
+
+      const words = validItems.map(it => WORD_MAP[it.wordId]);
+      let picked;
+      if (mode === 'priority') {
+        const unmastered = words.filter(w => getState(w.id).bucket !== 'green');
+        picked = unmastered.length > 0 ? buildOptimalQueue(unmastered, unmastered.length) : buildOptimalQueue(words, words.length);
+      } else {
+        picked = words;
+      }
+
+      beginSession({
+        title: deck.title,
+        returnView: 'deckDetail',
+        deckSnippets,
+        deckMatchedTexts,
+        replayFn: () => startDeckChat(deckId, mode),
+        queue: wrapWordItems(picked)
+      });
+    }
+
+    // Passage / Deck Event Listeners
+    document.getElementById('openPassageExtractBtn').addEventListener('click', () => openPassageCreator('extract'));
+    document.getElementById('openPassageJsonBtn').addEventListener('click', () => openPassageCreator('json'));
+    document.querySelectorAll('#passageModeTabs .tier-tab').forEach(btn => {
+      btn.addEventListener('click', () => setPassageMode(btn.dataset.mode));
+    });
+    document.getElementById('clearPassageBtn').addEventListener('click', () => {
+      document.getElementById('passageTextInput').value = '';
+      document.getElementById('passageTextInput').focus();
+    });
+    document.getElementById('clearJsonBtn').addEventListener('click', () => {
+      document.getElementById('passageJsonInput').value = '';
+      document.getElementById('passageJsonInput').focus();
+    });
+    document.getElementById('runExtractBtn').addEventListener('click', () => {
+      const text = document.getElementById('passageTextInput').value.trim();
+      if (!text) { showToast('古文の本文を貼り付けてください'); return; }
+      const { hits, spans } = extractWordsFromPassage(text);
+      draftExtractState = { sourceText: text, spans, items: hits };
+      renderDraftExtractResult();
+      showToast(hits.length > 0 ? `${hits.length}語を抽出しました` : '収録語に一致する語句が見つかりませんでした');
+    });
+    document.getElementById('copyAiPromptBtn').addEventListener('click', () => {
+      const promptText = `以下の古文本文から、共通テスト・大学入試で重要な古文単語（敬語含む）を抽出し、次のJSON配列形式のみで出力してください。解説や前置きは不要です。\n[{"word":"辞書の見出し語(終止形)","meaning":"文脈に即した現代語訳・基本意味","snippet":"本文中の前後15文字","tip":"文脈上のポイントや識別注意点"}]\n\n【本文】\n（ここに古文を貼る）`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(promptText).then(() => showToast('AI抽出用プロンプトをコピーしました')).catch(() => showToast('コピーに失敗しました'));
+      } else { showToast('クリップボードに非対応です'); }
+    });
+    document.getElementById('parseJsonDeckBtn').addEventListener('click', () => {
+      const raw = document.getElementById('passageJsonInput').value.trim();
+      if (!raw) { showToast('JSONを貼り付けてください'); return; }
+      try {
+        const cleaned = raw.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/, '').trim();
+        const arr = JSON.parse(cleaned);
+        if (!Array.isArray(arr) || arr.length === 0) { showToast('JSONは1語以上の配列形式で指定してください'); return; }
+        const bankByCleanWord = new Map();
+        WORD_BANK.forEach(w => { const k = stripWordNote(w.word); if (!bankByCleanWord.has(k)) bankByCleanWord.set(k, w); });
+        const items = [], seenIds = new Set();
+        arr.forEach((entry, idx) => {
+          if (!entry || !entry.word || !entry.meaning) return;
+          const clean = stripWordNote(entry.word);
+          const existing = bankByCleanWord.get(clean);
+          if (existing) {
+            if (seenIds.has(existing.id)) return;
+            seenIds.add(existing.id);
+            items.push({ wordId: existing.id, matched: entry.matched || clean, snippet: entry.snippet || '', checked: true, customWordObj: null });
+          } else {
+            const customObj = normalizeCustomWordObj(entry, idx);
+            seenIds.add(customObj.id);
+            items.push({ wordId: customObj.id, matched: entry.matched || clean, snippet: entry.snippet || '', checked: true, customWordObj: customObj });
+          }
+        });
+        if (items.length === 0) { showToast('有効な単語データ（word / meaning）が見つかりませんでした'); return; }
+        draftExtractState = { sourceText: '', spans: [], items };
+        renderDraftExtractResult();
+        showToast(`${items.length}語を読み込みました`);
+      } catch (e) { showToast('JSONの形式が正しくありません'); }
+    });
+    document.getElementById('toggleHighlightBtn').addEventListener('click', () => {
+      const box = document.getElementById('passageHighlightBox');
+      const btn = document.getElementById('toggleHighlightBtn');
+      const willShow = box.classList.contains('hidden');
+      box.classList.toggle('hidden', !willShow);
+      btn.textContent = willShow ? '本文ハイライトを隠す' : '本文ハイライトを表示';
+    });
+    document.getElementById('selectAllExtractedBtn').addEventListener('click', () => {
+      if (!draftExtractState) return;
+      draftExtractState.items.forEach(it => { it.checked = true; });
+      renderDraftExtractResult();
+    });
+    document.getElementById('deselectAllExtractedBtn').addEventListener('click', () => {
+      if (!draftExtractState) return;
+      draftExtractState.items.forEach(it => { it.checked = false; });
+      renderDraftExtractResult();
+    });
+    document.getElementById('selectUnmasteredExtractedBtn').addEventListener('click', () => {
+      if (!draftExtractState) return;
+      draftExtractState.items.forEach(it => { it.checked = getState(it.wordId).bucket !== 'green'; });
+      renderDraftExtractResult();
+    });
+    document.getElementById('saveAndPlayDeckBtn').addEventListener('click', () => saveDraftDeck(true));
+    document.getElementById('saveOnlyDeckBtn').addEventListener('click', () => saveDraftDeck(false));
+    document.getElementById('deckPlayAllBtn').addEventListener('click', () => { if (currentDeckId) startDeckChat(currentDeckId, 'all'); });
+    document.getElementById('deckPlayPriorityBtn').addEventListener('click', () => { if (currentDeckId) startDeckChat(currentDeckId, 'priority'); });
+    document.getElementById('toggleDeckSourceBtn').addEventListener('click', () => {
+      const box = document.getElementById('deckSourceHighlightBox');
+      const btn = document.getElementById('toggleDeckSourceBtn');
+      const willShow = box.classList.contains('hidden');
+      box.classList.toggle('hidden', !willShow);
+      btn.textContent = willShow ? '元の本文を隠す' : '元の本文（ハイライト）を表示';
+    });
+    document.getElementById('deleteDeckBtn').addEventListener('click', () => {
+      if (!currentDeckId) return;
+      const idx = passageDecks.findIndex(d => d.deckId === currentDeckId);
+      if (idx !== -1) {
+        const title = passageDecks[idx].title;
+        passageDecks.splice(idx, 1);
+        savePassageDecks();
+        currentDeckId = null;
+        showToast(`「${title}」を削除しました`);
+      }
+      switchView('home');
+    });
+
     async function initApp() {
       try {
         const res = await fetch('./words.json', { cache: 'no-cache' });
@@ -2629,6 +3452,7 @@ const WORKS = {
       } catch (e) {}
 
       loadAll();
+      loadPassageDecks();
       loadKobunGasUrl();
       updateGasSyncModalUI();
       flushKobunPendingLogs(false);

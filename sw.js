@@ -1,15 +1,15 @@
-const CACHE_NAME = 'kobun-taiwacho-v108-r16';
+const CACHE_NAME = 'kobun-taiwacho-v108-r17';
 const ASSETS = [
   './',
   './index.html',
-  './style.css?v=108r16',
-  './app.js?v=108r16',
+  './style.css?v=108r17',
+  './app.js?v=108r17',
   './words.json',
   './manifest.webmanifest',
-  './icon.svg?v=108r16',
-  './icon-192.png?v=108r16',
-  './icon-512.png?v=108r16',
-  './apple-touch-icon.png?v=108r16'
+  './icon.svg?v=108r17',
+  './icon-192.png?v=108r17',
+  './icon-512.png?v=108r17',
+  './apple-touch-icon.png?v=108r17'
 ];
 
 self.addEventListener('install', (event) => {
