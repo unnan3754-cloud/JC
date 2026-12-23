@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="古文対話帖" />
   <title>古文対話帖｜単語330語＋共テ文法50問</title>
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=108r17" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=108r17" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=108r17" />
-  <link rel="stylesheet" href="./style.css?v=108r17" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=108r19" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=108r19" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=108r19" />
+  <link rel="stylesheet" href="./style.css?v=108r19" />
 </head>
 <body>
   <div id="appShell" class="app-shell">
@@ -578,9 +578,9 @@
     <!-- PASSAGE EXTRACT / JSON IMPORT VIEW -->
     <section id="passageView" class="view hidden">
       <div class="passage-header-box">
-        <div class="tier-filter-row" id="passageModeTabs">
-          <button type="button" data-mode="extract" class="tier-tab active">本文から自動抽出（オフライン）</button>
-          <button type="button" data-mode="json" class="tier-tab">JSON貼り付け（330語外も対応）</button>
+        <div class="passage-mode-tabs" id="passageModeTabs">
+          <button type="button" data-mode="extract" class="tier-tab active"><span>本文から自動抽出</span><span class="tab-sub">オフライン</span></button>
+          <button type="button" data-mode="json" class="tier-tab"><span>JSON貼り付け</span><span class="tab-sub">330語外も対応</span></button>
         </div>
         <div class="field-group">
           <label for="deckTitleInput" class="field-label">単語帳のタイトル</label>
@@ -764,6 +764,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=108r17"></script>
+  <script src="./app.js?v=108r19"></script>
 </body>
 </html>

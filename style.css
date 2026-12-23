@@ -14,20 +14,20 @@
   --ink-muted: #554e44;
 
   /* Semantic Accents */
-  --ai: #253b52;
-  --ai-hover: #1d2f42;
-  --ai-soft: #e6ecf2;
+  --ai: #15457a;
+  --ai-hover: #0e325c;
+  --ai-soft: #cde0f5;
 
-  --enji: #963232;
-  --enji-hover: #7d2828;
-  --enji-soft: #f7ebeb;
+  --enji: #b81d1d;
+  --enji-hover: #941414;
+  --enji-soft: #f6caca;
 
-  --matsu: #2f5d46;
-  --matsu-hover: #254b38;
-  --matsu-soft: #e9f2ed;
+  --matsu: #146b3e;
+  --matsu-hover: #0e522f;
+  --matsu-soft: #c6ebd5;
 
-  --kuchi: #784f16;
-  --kuchi-soft: #f5edde;
+  --kuchi: #9c4f00;
+  --kuchi-soft: #f7d9ab;
 
   /* Hairlines */
   --line: #ddd6c7;
@@ -46,7 +46,7 @@
   --fs-body: 14px;
   --fs-kobun: 17px;
   --fs-prompt: 14.5px;
-  --fs-choice: 14px;
+  --fs-choice: 16px;
   --fs-note: 14px;
 
   --topbar-h: 48px;
@@ -56,7 +56,7 @@ body[data-font-scale="large"] {
   --fs-body: 15.5px;
   --fs-kobun: 20px;
   --fs-prompt: 16px;
-  --fs-choice: 15.5px;
+  --fs-choice: 18px;
   --fs-note: 15.5px;
 }
 
@@ -508,7 +508,7 @@ body.is-chat-active .toast {
   color: var(--enji);
   border: 1.5px solid var(--enji);
 }
-.btn-due:hover:not(:disabled) { background-color: #f0dada; }
+.btn-due:hover:not(:disabled) { background-color: #f0b4b4; }
 
 .btn-outline-ink {
   background-color: var(--paper);
@@ -1621,14 +1621,15 @@ body.is-chat-active .toast {
 }
 
 .choice-btn {
-  min-height: 46px;
-  padding: 6px 9px;
+  min-height: 52px;
+  padding: 8px 10px;
   border-radius: var(--r-md);
   background-color: var(--washi);
-  border: 1px solid var(--line-strong);
+  border: 1.5px solid var(--line-strong);
   color: var(--ink);
   font-size: var(--fs-choice);
-  line-height: 1.32;
+  font-weight: 500;
+  line-height: 1.38;
   text-align: left;
   display: flex;
   align-items: center;
@@ -1641,8 +1642,8 @@ body.is-chat-active .toast {
 }
 
 .choice-num {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--r-sm);
   background-color: var(--paper);
   border: 1px solid var(--line-strong);
@@ -2235,9 +2236,9 @@ body.is-chat-active .toast {
   }
 
   .choice-btn {
-    min-height: 50px;
-    padding: 8px 12px;
-    font-size: 15px;
+    min-height: 56px;
+    padding: 10px 14px;
+    font-size: 17px;
   }
 }
 
@@ -2248,7 +2249,7 @@ body.is-chat-active .toast {
   :root {
     --topbar-h: 44px;
     --fs-kobun: 16px;
-    --fs-choice: 14px;
+    --fs-choice: 18px;
   }
 
   body[data-font-scale="large"] {
@@ -2458,7 +2459,7 @@ body.is-chat-active .toast {
 
 .culture-hybrid-bar:hover,
 .culture-hybrid-bar:active {
-  background-color: #f1e7d5;
+  background-color: #ebd5b3;
   border-color: rgba(154, 107, 47, 0.45);
 }
 
@@ -2538,7 +2539,7 @@ body.is-chat-active .toast {
 
 .culture-chip-btn:hover,
 .culture-chip-btn:active {
-  background-color: #f1e7d5;
+  background-color: #ebd5b3;
   border-color: rgba(154, 107, 47, 0.45);
 }
 
@@ -2827,7 +2828,7 @@ body.is-chat-active .toast {
   overflow-y: auto;
 }
 .passage-highlight mark {
-  background: #f3e4b8;
+  background: #f5d682;
   color: var(--ink);
   padding: 0 2px;
   border-bottom: 1.5px solid var(--enji);
@@ -2891,7 +2892,7 @@ body.is-chat-active .toast {
 .extracted-badge-custom {
   border-color: var(--ai);
   color: var(--ai);
-  background: #eef3f8;
+  background: #d6e6f7;
 }
 .extracted-meaning { font-size: 12px; color: var(--ink-sub); margin-top: 2px; line-height: 1.5; }
 .extracted-snippet {
@@ -2914,7 +2915,7 @@ body.is-chat-active .toast {
 .deck-context-box {
   margin: 8px 0 4px;
   padding: 8px 12px;
-  background: #f9f4e6;
+  background: #f5e6c4;
   border-left: 3px solid var(--enji);
   border-radius: 4px;
   font-size: 13.5px;
@@ -2928,4 +2929,45 @@ body.is-chat-active .toast {
   color: var(--enji);
   margin-right: 6px;
   letter-spacing: 0.04em;
+}
+
+.passage-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.passage-mode-tabs .tier-tab {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  background-color: var(--paper);
+  color: var(--ink-sub);
+  border-radius: var(--r-md);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.passage-mode-tabs .tier-tab .tab-sub {
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.78;
+}
+.passage-mode-tabs .tier-tab.active {
+  background-color: var(--ai);
+  color: var(--paper);
+  border-color: var(--ai);
+}
+.passage-mode-tabs .tier-tab.active .tab-sub {
+  opacity: 0.88;
 }
